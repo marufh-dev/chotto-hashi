@@ -23,15 +23,8 @@ export const metadata: Metadata = {
 };
 export const viewport: Viewport = { themeColor: "#f7f1e3", colorScheme: "light", width: "device-width", initialScale: 1 };
 
-const DEFAULTS = {
-  siteName: "ছোট্ট হাসি",
-  tagline: "ছোট্ট উপহার, মনে রাখার মতো হাসি। সব উপহার একদম ফ্রি, বাংলাদেশে তৈরি।",
-  announcement: "",
-  contactEmail: "",
-  footerText: "সব উপহার একদম ফ্রি · অ্যাকাউন্ট লাগবে না",
-  maintenance: false,
-  colors: { primary: "#e23a1e", accent: "#1d3fae", marigold: "#f2a007" },
-};
+import { DEFAULT_SETTINGS } from "@/lib/settings";
+const DEFAULTS = DEFAULT_SETTINGS;
 const hex = (value: string | undefined, fallback: string) =>
   value && /^#[0-9a-fA-F]{3,8}$/.test(value.trim()) ? value.trim() : fallback;
 
@@ -44,11 +37,7 @@ function SiteName({ name }: { name: string }) {
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const loaded = await Promise.resolve().then(() => getSettings()).catch(() => null);
-  const settings = {
-    ...DEFAULTS,
-    ...(loaded ?? {}),
-    colors: { ...DEFAULTS.colors, ...(loaded?.colors ?? {}) },
-  };
+  const settings = loaded ?? DEFAULTS;
   const pathname = (await headers()).get("x-pathname") ?? "";
   const maintenance = settings.maintenance && !pathname.startsWith("/admin");
   const year = new Date().getFullYear();
@@ -70,16 +59,16 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <header className="site">
           <div className="wrap header-in">
             <Link className="logo" href="/" aria-label={`${settings.siteName} — হোম`}>
-              <span className="logo-mark" aria-hidden>{settings.siteName.trim().charAt(0) || "ছ"}</span>
+              <span className="logo-mark" aria-hidden>{settings.header.logoLetter || settings.siteName.trim().charAt(0) || "ছ"}</span>
               <span><SiteName name={settings.siteName} /></span>
             </Link>
             <nav className="main" aria-label="Main">
-              <Link href="/gifts">সব উপহার</Link>
-              <Link href="/my-gifts">আমার উপহার</Link>
-              <Link href="/faq">জিজ্ঞাসা</Link>
+              <Link href="/gifts">{settings.header.navGifts}</Link>
+              <Link href="/my-gifts">{settings.header.navMine}</Link>
+              <Link href="/faq">{settings.header.navFaq}</Link>
               <AuthNav />
-              <Link className="keep" href="/en" hrefLang="en">EN</Link>
-              <Link className="btn ink" href="/gifts/man-bhangano/make">ফ্রি বানাও</Link>
+              <Link className="keep" href="/en" hrefLang="en">{settings.header.langLabel}</Link>
+              <Link className="btn ink" href="/gifts/man-bhangano/make">{settings.header.ctaText}</Link>
             </nav>
           </div>
         </header>
@@ -102,37 +91,42 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <div className="footer-grid">
               <div>
                 <p className="footer-logo"><SiteName name={settings.siteName} /></p>
-                <p style={{ maxWidth: 420 }}>{settings.tagline}</p>
+                <p style={{ maxWidth: 420 }}>{settings.footer.tagline}</p>
                 {settings.contactEmail && (
                   <p><a href={`mailto:${settings.contactEmail}`}>{settings.contactEmail}</a></p>
                 )}
               </div>
               <nav className="footer-col" aria-label="Footer">
-                <h2>উপহার</h2>
-                <Link href="/gifts">সব উপহার</Link>
-                <Link href="/my-gifts">আমার উপহার</Link>
-                <Link href="/about">আমাদের কথা</Link>
-                <Link href="/faq">জিজ্ঞাসা</Link>
+                <h2>{settings.footer.col1Heading}</h2>
+                <Link href="/gifts">{settings.footer.linkGifts}</Link>
+                <Link href="/my-gifts">{settings.footer.linkMine}</Link>
+                <Link href="/about">{settings.footer.linkAbout}</Link>
+                <Link href="/faq">{settings.footer.linkFaq}</Link>
               </nav>
               <nav className="footer-col" aria-label="Legal">
-                <h2>আরও</h2>
-                <Link href="/contact">যোগাযোগ</Link>
-                <Link href="/privacy">গোপনীয়তা</Link>
-                <Link href="/terms">শর্তাবলি</Link>
-                <Link href="/report">রিপোর্ট</Link>
-                <Link href="/en" hrefLang="en">English</Link>
+                <h2>{settings.footer.col2Heading}</h2>
+                <Link href="/contact">{settings.footer.linkContact}</Link>
+                <Link href="/privacy">{settings.footer.linkPrivacy}</Link>
+                <Link href="/terms">{settings.footer.linkTerms}</Link>
+                <Link href="/report">{settings.footer.linkReport}</Link>
+                <Link href="/en" hrefLang="en">{settings.footer.linkEnglish}</Link>
+                {settings.footer.socialFacebook && <a href={settings.footer.socialFacebook} target="_blank" rel="noopener noreferrer">Facebook</a>}
+                {settings.footer.socialInstagram && <a href={settings.footer.socialInstagram} target="_blank" rel="noopener noreferrer">Instagram</a>}
+                {settings.footer.socialYoutube && <a href={settings.footer.socialYoutube} target="_blank" rel="noopener noreferrer">YouTube</a>}
               </nav>
             </div>
             <div className="footer-base">
-              <span>{settings.footerText}</span>
-              <span>{settings.siteName} · ঢাকা, বাংলাদেশ</span>
+              <span>{settings.footer.baseText}</span>
+              <span>{settings.siteName} · {settings.footer.locationText}</span>
             </div>
             <div className="footer-credit">
               <span>
-                Built with passion by{" "}
-                <a href="https://github.com/marufh-dev" target="_blank" rel="noopener noreferrer">Maruf H.</a>
+                {settings.footer.builtWithText}{" "}
+                {settings.footer.developerUrl
+                  ? <a href={settings.footer.developerUrl} target="_blank" rel="noopener noreferrer">{settings.footer.developerName}</a>
+                  : settings.footer.developerName}
               </span>
-              <span>© {year} Maruf H. · ছোট্ট হাসি</span>
+              <span>{settings.footer.copyrightText.replaceAll("{year}", String(year))}</span>
             </div>
           </div>
         </footer>

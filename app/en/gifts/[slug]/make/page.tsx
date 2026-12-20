@@ -1,7 +1,7 @@
+export const dynamic = "force-dynamic";
 import { TEMPLATES, templateBySlug } from "@chotto/core";
 import { TemplateMake } from "@/components/TemplatePages";
 import { pageMetadata, templateDescription } from "@/lib/seo";
-export function generateStaticParams() { return TEMPLATES.map(t => ({ slug: t.slug })); }
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params; const t = templateBySlug(slug);
   if (!t) return {};

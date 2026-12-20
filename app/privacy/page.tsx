@@ -1,11 +1,11 @@
 import StaticPage from "@/components/StaticPage";
 import { pageMetadata } from "@/lib/seo";
+import { getSettings, paragraphs } from "@/lib/settings";
+export const dynamic = "force-dynamic";
 export const metadata = pageMetadata({ title: "গোপনীয়তা নীতি · ছোট্ট হাসি", description: "ছোট্ট হাসির গোপনীয়তা নীতি: উপহার চালাতে যেটুকু তথ্য লাগে শুধু সেটুকুই রাখা হয়, লিংক প্রাইভেট থাকে, তথ্য বিক্রি হয় না, আর ম্যানেজ পেজ থেকে মুছে ফেলা যায়।", path: "/privacy" });
-export default function Page() {
-  return <StaticPage title="গোপনীয়তা নীতি">
-    <p>আমরা শুধু উপহারটা চালাতে যা লাগে তাই রাখি: নাম, বার্তা, বেছে নেওয়া থিম/মিউজিক, আর তুমি দিলে ছবি, ভয়েস নোট, ইমেইল বা মোবাইল।</p>
-    <p>উপহারের লিংক প্রাইভেট এবং সার্চ ইঞ্জিনে দেখানো হয় না। লিংক যার কাছে যাবে, সে খুলতে পারবে। ম্যানেজ লিংক গোপন রাখো।</p>
-    <p>তোমার তথ্য বিক্রি করা হয় না। ম্যানেজ পেজ থেকে যেকোনো সময় উপহার মুছে ফেলতে পারো। মেয়াদ শেষ হলে উপহার আর খুলবে না।</p>
-    <p>স্প্যাম ঠেকাতে রেট লিমিট ব্যবহার হয়। ইমেইল নোটিফিকেশন শুধু তুমি ইমেইল দিলে এবং সার্ভিস চালু থাকলে পাঠানো হয়।</p>
+export default async function Page() {
+  const s = await getSettings();
+  return <StaticPage title={s.pages.privacyTitle}>
+    {paragraphs(s.pages.privacyBody).map(p => <p key={p}>{p}</p>)}
   </StaticPage>;
 }

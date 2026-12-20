@@ -3,6 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { OCCASIONS, TEMPLATES, templateBySlug, type Locale } from "@chotto/core";
 import { artFor } from "@/lib/art";
+import { getSettings } from "@/lib/settings";
+import { tplDisplay } from "@/lib/display";
 import Builder from "./Builder";
 
 const BLUR = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnIHdpZHRoPScxNicgaGVpZ2h0PScxMic+PHJlY3Qgd2lkdGg9JzE2JyBoZWlnaHQ9JzEyJyBmaWxsPScjZTlkZmM4Jy8+PC9zdmc+";
@@ -19,9 +21,11 @@ function BackArrow() {
   );
 }
 
-export function TemplateDetail({ slug, locale }: { slug: string; locale: Locale }) {
+export async function TemplateDetail({ slug, locale }: { slug: string; locale: Locale }) {
   const tpl = templateBySlug(slug);
   if (!tpl) notFound();
+  const settings = await getSettings();
+  const d = tplDisplay(settings, tpl, locale);
   const prefix = locale === "en" ? "/en" : "";
   const related = TEMPLATES.filter(t => t.slug !== slug && t.occasion === tpl.occasion).slice(0, 3);
   const occasionLabel = OCCASIONS.find(o => o.id === tpl.occasion)?.[locale] ?? tpl.occasion;
@@ -36,14 +40,14 @@ export function TemplateDetail({ slug, locale }: { slug: string; locale: Locale 
       <div className="detail-grid">
         <article className="detail-poster">
           <div className="img">
-            <Image src={artFor(tpl.slug)} alt={locale === "bn" ? `${tpl.bn.name} উপহারের ছবি — ${tpl.bn.tagline}` : `${tpl.en.name} gift illustration — ${tpl.en.tagline}`} fill priority
+            <Image src={artFor(tpl.slug)} alt={locale === "bn" ? `${d.name} উপহারের ছবি — ${d.tagline}` : `${d.name} gift illustration — ${d.tagline}`} fill priority
               sizes="(max-width:900px) 92vw, 680px" placeholder="blur" blurDataURL={BLUR} />
             <span className="num-badge">{num(index, locale)}</span>
           </div>
           <div className="body">
             <p className="kicker">{locale === "bn" ? "সব উপহার একদম ফ্রি" : "Every gift is free"}</p>
-            <h1>{tpl[locale].name}</h1>
-            <p className="lede">{tpl[locale].tagline}. “{tpl[locale].demo}”</p>
+            <h1>{d.name}</h1>
+            <p className="lede">{d.tagline}. “{tpl[locale].demo}”</p>
             <ul className="detail-list">
               <li>{locale === "bn" ? "নাম, বার্তা, ছবি, মিউজিক, ভয়েস নোট" : "Name, message, photo, music, voice note"}</li>
               <li>{locale === "bn" ? "লাইভ প্রিভিউ, তারপর প্রাইভেট লিংক" : "Live preview, then a private link"}</li>
@@ -67,14 +71,16 @@ export function TemplateDetail({ slug, locale }: { slug: string; locale: Locale 
           <div style={{ display: "grid", gap: 16, marginTop: 20 }}>
             {(related.length ? related : TEMPLATES.slice(0, 3)).map(t => (
               <Link key={t.slug} href={`${prefix}/gifts/${t.slug}`} className="related-row">
+                {(() => { const rd = tplDisplay(settings, t, locale); return (<>
                 <span className="thumb">
-                  <Image src={artFor(t.slug)} alt={locale === "bn" ? `${t.bn.name} উপহারের ছবি` : `${t.en.name} gift illustration`} fill loading="lazy" sizes="104px"
+                  <Image src={artFor(t.slug)} alt={locale === "bn" ? `${rd.name} উপহারের ছবি` : `${rd.name} gift illustration`} fill loading="lazy" sizes="104px"
                     placeholder="blur" blurDataURL={BLUR} />
                 </span>
                 <span>
-                  <strong>{t[locale].name}</strong>
-                  <p>{t[locale].tagline}</p>
+                  <strong>{rd.name}</strong>
+                  <p>{rd.tagline}</p>
                 </span>
+                </>); })()}
               </Link>
             ))}
           </div>
@@ -84,15 +90,17 @@ export function TemplateDetail({ slug, locale }: { slug: string; locale: Locale 
   );
 }
 
-export function TemplateMake({ slug, locale }: { slug: string; locale: Locale }) {
+export async function TemplateMake({ slug, locale }: { slug: string; locale: Locale }) {
   const tpl = templateBySlug(slug);
   if (!tpl) notFound();
+  const settings = await getSettings();
+  const d = tplDisplay(settings, tpl, locale);
   return (
     <div className="wrap page-head">
       <p className="kicker">{locale === "bn" ? "সব উপহার একদম ফ্রি" : "Every gift is free"}</p>
-      <h1>{tpl[locale].name}</h1>
+      <h1>{d.name}</h1>
       <p style={{ fontSize: "1.14rem", margin: "10px 0 28px", color: "var(--ink-soft)" }}>
-        {tpl[locale].tagline} · {locale === "bn" ? "ফ্রি · অ্যাকাউন্ট লাগবে না" : "Free · no account"}
+        {d.tagline} · {locale === "bn" ? "ফ্রি · অ্যাকাউন্ট লাগবে না" : "Free · no account"}
       </p>
       <Builder tpl={tpl} locale={locale} />
     </div>

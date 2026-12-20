@@ -1,0 +1,566 @@
+"use client";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { TEMPLATES } from "@chotto/core";
+import type { Settings } from "@/lib/settings";
+
+/* SaaS-style admin: sidebar views, ?tab= in URL so refresh keeps place. */
+
+type Row = Record<string, unknown>;
+type AdminData = { settings: Settings; users: Row[]; gifts: Row[]; reports: Row[]; stats: Row };
+type Tab = "overview" | "content" | "templates" | "users" | "gifts" | "reports" | "theme" | "account";
+const TABS: { id: Tab; label: string }[] = [
+  { id: "overview", label: "ওভারভিউ" }, { id: "content", label: "কনটেন্ট" },
+  { id: "templates", label: "টেমপ্লেট" }, { id: "users", label: "ব্যবহারকারী" },
+  { id: "gifts", label: "উপহার" }, { id: "reports", label: "রিপোর্ট" },
+  { id: "theme", label: "থিম ও সেটিংস" }, { id: "account", label: "অ্যাকাউন্ট" },
+];
+const str = (r: Row, ...keys: string[]) => {
+  for (const k of keys) { const v = r[k]; if (typeof v === "string" && v) return v; if (typeof v === "number") return String(v); }
+  return "";
+};
+const fmt = (v: unknown) => {
+  if (v === null || v === undefined || v === "") return "";
+  const d = new Date(v as string);
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleString("bn-BD", { dateStyle: "medium", timeStyle: "short" });
+};
+const templateName = (slug: string) => TEMPLATES.find(t => t.slug === slug)?.bn.name ?? slug;
+async function api<T = Record<string, unknown>>(url: string, body?: unknown): Promise<{ ok: boolean; data: T }> {
+  try {
+    const res = await fetch(url, body === undefined ? undefined : {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    return { ok: res.ok, data: (await res.json().catch(() => ({}))) as T };
+  } catch { return { ok: false, data: {} as T }; }
+}
+function errText(data: unknown) {
+  const d = data as { error?: string };
+  if (d?.error === "invalid_settings") return "কোনো ঘরে ভুল আছে — রং (#rrggbb), ইমেইল আর লিংক (https://…) ঠিক করে দাও, লেখা বেশি লম্বা হলেও হবে না।";
+  if (d?.error === "invalid_credentials") return "পাসওয়ার্ড ঠিক নেই।";
+  return "কিছু একটা গণ্ডগোল হয়েছে। আবার চেষ্টা করো।";
+}
+
+function F({ id, label, value, onChange, type, placeholder }: {
+  id: string; label: string; value: string; onChange: (v: string) => void; type?: string; placeholder?: string;
+}) {
+  return <div><label htmlFor={id}>{label}</label>
+    <input id={id} type={type ?? "text"} value={value} placeholder={placeholder}
+      onChange={e => onChange(e.target.value)} /></div>;
+}
+function TA({ id, label, value, onChange, rows = 3, hint }: {
+  id: string; label: string; value: string; onChange: (v: string) => void; rows?: number; hint?: string;
+}) {
+  return <div><label htmlFor={id}>{label}</label>
+    <textarea id={id} rows={rows} value={value} onChange={e => onChange(e.target.value)} />
+    {hint && <p className="admin-hint">{hint}</p>}</div>;
+}
+const lines = (items: string[]) => items.join("\n");
+const parseLines = (v: string) => v.split("\n").map(s => s.trim()).filter(Boolean);
+const pairLines = (items: { q: string; a: string }[]) => items.map(i => `${i.q} | ${i.a}`).join("\n");
+const parsePairs = (v: string) => parseLines(v).map(l => {
+  const i = l.indexOf("|");
+  return i < 0 ? { q: l, a: "" } : { q: l.slice(0, i).trim(), a: l.slice(i + 1).trim() };
+});
+
+export function AdminPanel() {
+  const [state, setState] = useState<"loading" | "setup" | "login" | "authed">("loading");
+  const [tab, setTab] = useState<Tab>("overview");
+  const [data, setData] = useState<AdminData | null>(null);
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  const [userQuery, setUserQuery] = useState("");
+  const [giftQuery, setGiftQuery] = useState("");
+  const [giftStatus, setGiftStatus] = useState("all");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    const read = () => {
+      const t = new URLSearchParams(window.location.search).get("tab") as Tab | null;
+      if (t && TABS.some(x => x.id === t)) setTab(t);
+    };
+    read();
+    window.addEventListener("popstate", read);
+    return () => window.removeEventListener("popstate", read);
+  }, []);
+  const goTab = (t: Tab) => {
+    setTab(t); setError(""); setNotice("");
+    window.history.pushState(null, "", `/admin?tab=${t}`);
+  };
+
+  const load = useCallback(async () => {
+    const r = await api<{ setupNeeded: boolean; authed: boolean; data?: AdminData }>("/api/admin");
+    if (!r.ok) { setError("অ্যাডমিন পাতা লোড করা গেল না।"); setState("login"); return; }
+    if (r.data.setupNeeded) { setState("setup"); return; }
+    if (!r.data.authed || !r.data.data) { setState("login"); return; }
+    setData(r.data.data); setSettings(r.data.data.settings); setState("authed");
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+
+  async function act(body: Row, successMsg?: string, reload = true) {
+    setBusy(true); setError(""); setNotice("");
+    const r = await api<{ settings?: Settings }>("/api/admin", body);
+    setBusy(false);
+    if (!r.ok) { setError(errText(r.data)); return false; }
+    if (successMsg) setNotice(successMsg);
+    if (r.data.settings) setSettings(r.data.settings);
+    if (reload) await load();
+    return true;
+  }
+  const saveSection = (patch: Row, label: string) =>
+    act({ action: "settings", settings: patch }, `${label} সেভ হয়েছে — সাইটে এখনই দেখা যাবে।`, false);
+
+  if (state === "loading") return (
+    <div className="wrap dash-head"><div className="skeleton" style={{ height: 300 }} aria-label="লোড হচ্ছে" /></div>
+  );
+  if (state === "setup" || state === "login") return (
+    <div className="wrap dash-head">
+      <p className="kicker">ছোট্ট হাসি · ভেতরের পাতা</p>
+      <h1>অ্যাডমিন</h1>
+      <form className="auth-card admin-auth" onSubmit={async e => {
+        e.preventDefault();
+        if (state === "setup" && password !== confirm) { setError("দুইবার দেওয়া পাসওয়ার্ড মিলছে না।"); return; }
+        const ok = await act({ action: state === "setup" ? "setup" : "login", password });
+        if (ok) { setPassword(""); setConfirm(""); }
+      }}>
+        {state === "setup" ? <>
+          <h2 className="serif auth-title" style={{ fontSize: "2rem" }}>প্রথমবারের সেটআপ</h2>
+          <p className="alert">সতর্কতা: এই পাসওয়ার্ড শুধু মারুফের (Maruf) নিজের জন্য। যে আগে এই পাতায় এসে পাসওয়ার্ড সেট করবে, অ্যাডমিন তার হাতে যাবে — তাই এখনই শক্ত পাসওয়ার্ড দিয়ে সেট করে ফেলো, আর কারো সঙ্গে শেয়ার কোরো না।</p>
+        </> : <h2 className="serif auth-title" style={{ fontSize: "2rem" }}>অ্যাডমিন লগিন</h2>}
+        <label htmlFor="admin-password">{state === "setup" ? "নতুন অ্যাডমিন পাসওয়ার্ড" : "অ্যাডমিন পাসওয়ার্ড"}</label>
+        <input id="admin-password" type="password" autoComplete={state === "setup" ? "new-password" : "current-password"}
+          required minLength={state === "setup" ? 10 : undefined} value={password}
+          onChange={e => setPassword(e.target.value)} />
+        {state === "setup" && <>
+          <label htmlFor="admin-password-confirm">পাসওয়ার্ডটা আবার দাও</label>
+          <input id="admin-password-confirm" type="password" autoComplete="new-password" required
+            value={confirm} onChange={e => setConfirm(e.target.value)} />
+          <p className="auth-note" style={{ marginTop: 8 }}>কমপক্ষে ১০ অক্ষর। ভুলে গেলে ফেরত আনার উপায় নেই, যত্নে রেখো।</p>
+        </>}
+        {error && <p role="alert" className="alert" style={{ marginTop: 16 }}>{error}</p>}
+        <button type="submit" className="btn auth-submit" disabled={busy}>
+          {busy ? "একটু অপেক্ষা…" : state === "setup" ? "পাসওয়ার্ড সেট করো" : "ঢোকো"}
+        </button>
+      </form>
+    </div>
+  );
+  if (!data || !settings) return null;
+
+  const s = settings;
+  const patch = (p: Partial<Settings>) => setSettings(prev => (prev ? { ...prev, ...p } : prev));
+  const patchSection = <K extends "header" | "footer" | "pages">(key: K, p: Partial<Settings[K]>) =>
+    setSettings(prev => (prev ? { ...prev, [key]: { ...prev[key], ...p } } : prev));
+  const patchHome = (loc: "bn" | "en", p: Partial<Settings["home"]["bn"]>) =>
+    setSettings(prev => (prev ? { ...prev, home: { ...prev.home, [loc]: { ...prev.home[loc], ...p } } } : prev));
+  const patchCatalog = (loc: "bn" | "en", p: Partial<Settings["catalog"]["bn"]>) =>
+    setSettings(prev => (prev ? { ...prev, catalog: { ...prev.catalog, [loc]: { ...prev.catalog[loc], ...p } } } : prev));
+
+  const stats = data.stats ?? {};
+  const statCards: [string, unknown][] = [
+    ["মোট ব্যবহারকারী", stats.totalUsers ?? stats.users ?? data.users.length],
+    ["মোট উপহার", stats.totalGifts ?? stats.gifts ?? data.gifts.length],
+    ["মোট খোলা হয়েছে", stats.totalOpens ?? stats.opens ?? "—"],
+    ["উত্তর এসেছে", stats.totalReplies ?? stats.replies ?? "—"],
+    ["খোলা রিপোর্ট", stats.openReports ?? data.reports.filter(r => str(r, "status") === "open").length],
+    ["নিষিদ্ধ ব্যবহারকারী", stats.bannedUsers ?? data.users.filter(u => u.banned === true).length],
+  ];
+  const filteredUsers = data.users.filter(u =>
+    `${str(u, "name")} ${str(u, "email")}`.toLowerCase().includes(userQuery.toLowerCase()));
+  const filteredGifts = data.gifts.filter(g => {
+    const q = giftQuery.toLowerCase();
+    const matchQ = !q || `${str(g, "slug")} ${str(g, "senderName", "sender_name")} ${str(g, "recipientName", "recipient_name")} ${templateName(str(g, "templateSlug", "template_slug"))}`.toLowerCase().includes(q);
+    const matchS = giftStatus === "all" || (str(g, "status") || "active") === giftStatus;
+    return matchQ && matchS;
+  });
+
+  const homeEditor = (loc: "bn" | "en", title: string) => {
+    const c = s.home[loc];
+    return (
+      <form className="admin-form" onSubmit={e => { e.preventDefault(); void saveSection({ home: { [loc]: c } }, title); }}>
+        <h3 className="admin-h3">{title}</h3>
+        <div className="admin-grid-2">
+          <F id={`home-${loc}-kicker`} label="কিকার (উপরের ছোট লেখা)" value={c.kicker} onChange={v => patchHome(loc, { kicker: v })} />
+          <F id={`home-${loc}-h1`} label="বড় শিরোনাম — প্রথম লাইন" value={c.headline1} onChange={v => patchHome(loc, { headline1: v })} />
+          <F id={`home-${loc}-ha1`} label="শিরোনাম — লাল অংশ" value={c.headlineAccent1} onChange={v => patchHome(loc, { headlineAccent1: v })} />
+          <F id={`home-${loc}-ha2`} label="শিরোনাম — নীল অংশ" value={c.headlineAccent2} onChange={v => patchHome(loc, { headlineAccent2: v })} />
+          <F id={`home-${loc}-cta`} label="প্রধান বাটনের লেখা" value={c.ctaText} onChange={v => patchHome(loc, { ctaText: v })} />
+          <F id={`home-${loc}-browse`} label="দ্বিতীয় লিংকের লেখা" value={c.browseText} onChange={v => patchHome(loc, { browseText: v })} />
+          <F id={`home-${loc}-pick`} label="টেমপ্লেট অংশের শিরোনাম" value={c.pickHeading} onChange={v => patchHome(loc, { pickHeading: v })} />
+          <F id={`home-${loc}-picknote`} label="টেমপ্লেট অংশের নোট" value={c.pickNote} onChange={v => patchHome(loc, { pickNote: v })} />
+          <F id={`home-${loc}-how`} label="কীভাবে কাজ করে — শিরোনাম" value={c.howHeading} onChange={v => patchHome(loc, { howHeading: v })} />
+          <F id={`home-${loc}-faqh`} label="জিজ্ঞাসা অংশের শিরোনাম" value={c.faqHeading} onChange={v => patchHome(loc, { faqHeading: v })} />
+        </div>
+        <TA id={`home-${loc}-sub`} label="উপ-শিরোনাম" rows={2} value={c.subtext} onChange={v => patchHome(loc, { subtext: v })} />
+        <TA id={`home-${loc}-marquee`} label="মার্কি লেখা" rows={4} hint="প্রতি লাইনে একটা করে।"
+          value={lines(c.marqueeItems)} onChange={v => patchHome(loc, { marqueeItems: parseLines(v) })} />
+        <TA id={`home-${loc}-stats`} label="পরিসংখ্যান" rows={3} hint="প্রতি লাইনে: সংখ্যা | লেবেল"
+          value={c.stats.map(x => `${x.value} | ${x.label}`).join("\n")}
+          onChange={v => patchHome(loc, { stats: parsePairs(v).map(p => ({ value: p.q, label: p.a })) })} />
+        <TA id={`home-${loc}-steps`} label="ধাপসমূহ" rows={3} hint="প্রতি লাইনে: শিরোনাম | বিবরণ"
+          value={c.steps.map(x => `${x.title} | ${x.text}`).join("\n")}
+          onChange={v => patchHome(loc, { steps: parsePairs(v).map(p => ({ title: p.q, text: p.a })) })} />
+        <TA id={`home-${loc}-faq`} label="হোমের জিজ্ঞাসা প্রিভিউ" rows={4} hint="প্রতি লাইনে: প্রশ্ন | উত্তর"
+          value={pairLines(c.faqPreview)} onChange={v => patchHome(loc, { faqPreview: parsePairs(v) })} />
+        <button type="submit" className="btn" disabled={busy} style={{ marginTop: 20 }}>সেভ করো</button>
+      </form>
+    );
+  };
+
+  return (
+    <div className="wrap dash-head admin-shell">
+      <aside className="admin-side">
+        <p className="kicker">ছোট্ট হাসি · ভেতরের পাতা</p>
+        <h1 className="admin-title">অ্যাডমিন</h1>
+        <nav className="admin-nav" aria-label="অ্যাডমিন মেনু">
+          {TABS.map(t => (
+            <button key={t.id} type="button" className={tab === t.id ? "admin-nav-item active" : "admin-nav-item"}
+              aria-current={tab === t.id ? "page" : undefined} onClick={() => goTab(t.id)}>
+              {t.label}
+              {t.id === "reports" && data.reports.some(r => str(r, "status") === "open") &&
+                <span className="admin-nav-badge">{data.reports.filter(r => str(r, "status") === "open").length}</span>}
+            </button>
+          ))}
+        </nav>
+        <button type="button" className="btn ghost admin-logout" disabled={busy}
+          onClick={async () => { await act({ action: "logout" }, undefined, false); setData(null); setState("login"); }}>
+          লগআউট
+        </button>
+      </aside>
+
+      <section className="admin-main">
+        {error && <p role="alert" className="alert">{error}</p>}
+        {notice && <p role="status" className="notice">{notice}</p>}
+
+        {tab === "overview" && <>
+          <h2 className="admin-h2">এক নজরে</h2>
+          <div className="stat-grid">
+            {statCards.map(([k, v]) => (
+              <article key={k} className="stat"><p className="k">{k}</p><p className="v">{String(v)}</p></article>
+            ))}
+          </div>
+          <h3 className="admin-h3">সাম্প্রতিক উপহার</h3>
+          {data.gifts.length === 0 ? <p className="empty-note">এখনো কোনো উপহার নেই।</p> : (
+            <div className="table-scroll"><table className="swiss">
+              <thead><tr><th scope="col">লিংক</th><th scope="col">টেমপ্লেট</th><th scope="col">প্রেরক → প্রাপক</th><th scope="col">তারিখ</th></tr></thead>
+              <tbody>{data.gifts.slice(0, 8).map(g => (
+                <tr key={str(g, "slug")}>
+                  <td className="mono"><Link href={`/g/${str(g, "slug")}`}>/g/{str(g, "slug")}</Link></td>
+                  <td>{templateName(str(g, "templateSlug", "template_slug"))}</td>
+                  <td>{str(g, "senderName", "sender_name")} → {str(g, "recipientName", "recipient_name")}</td>
+                  <td style={{ whiteSpace: "nowrap" }}>{fmt(g.createdAt ?? g.created_at)}</td>
+                </tr>))}</tbody>
+            </table></div>
+          )}
+          <h3 className="admin-h3">সাম্প্রতিক রিপোর্ট</h3>
+          {data.reports.length === 0 ? <p className="empty-note">কোনো রিপোর্ট নেই। ভালো খবর।</p> : (
+            <ul className="admin-recent">{data.reports.slice(0, 5).map(r => (
+              <li key={str(r, "id")}><strong>{str(r, "reason") || "কারণ দেওয়া হয়নি"}</strong>
+                <span className="mono"> /g/{str(r, "giftSlug", "gift_slug", "slug")}</span>
+                <span> · {str(r, "status")} · {fmt(r.createdAt ?? r.created_at)}</span></li>
+            ))}</ul>
+          )}
+        </>}
+
+        {tab === "content" && <>
+          <h2 className="admin-h2">কনটেন্ট — সব লেখা এখান থেকে বদলাও</h2>
+
+          <form className="admin-form" onSubmit={e => { e.preventDefault(); void saveSection({ footer: s.footer }, "ফুটার"); }}>
+            <h3 className="admin-h3">ফুটার</h3>
+            <div className="admin-grid-2">
+              <F id="ft-built" label="Built with লেখা" value={s.footer.builtWithText} onChange={v => patchSection("footer", { builtWithText: v })} />
+              <F id="ft-devname" label="ডেভেলপারের নাম" value={s.footer.developerName} onChange={v => patchSection("footer", { developerName: v })} />
+              <F id="ft-devurl" label="ডেভেলপারের লিংক (GitHub)" value={s.footer.developerUrl} onChange={v => patchSection("footer", { developerUrl: v })} placeholder="https://github.com/…" />
+              <F id="ft-copy" label="কপিরাইট লেখা" value={s.footer.copyrightText} onChange={v => patchSection("footer", { copyrightText: v })} />
+              <F id="ft-loc" label="অবস্থানের লেখা" value={s.footer.locationText} onChange={v => patchSection("footer", { locationText: v })} />
+              <F id="ft-col1" label="প্রথম কলামের শিরোনাম" value={s.footer.col1Heading} onChange={v => patchSection("footer", { col1Heading: v })} />
+              <F id="ft-lgifts" label="লিংক: সব উপহার" value={s.footer.linkGifts} onChange={v => patchSection("footer", { linkGifts: v })} />
+              <F id="ft-lmine" label="লিংক: আমার উপহার" value={s.footer.linkMine} onChange={v => patchSection("footer", { linkMine: v })} />
+              <F id="ft-labout" label="লিংক: আমাদের কথা" value={s.footer.linkAbout} onChange={v => patchSection("footer", { linkAbout: v })} />
+              <F id="ft-lfaq" label="লিংক: জিজ্ঞাসা" value={s.footer.linkFaq} onChange={v => patchSection("footer", { linkFaq: v })} />
+              <F id="ft-col2" label="দ্বিতীয় কলামের শিরোনাম" value={s.footer.col2Heading} onChange={v => patchSection("footer", { col2Heading: v })} />
+              <F id="ft-lcontact" label="লিংক: যোগাযোগ" value={s.footer.linkContact} onChange={v => patchSection("footer", { linkContact: v })} />
+              <F id="ft-lprivacy" label="লিংক: গোপনীয়তা" value={s.footer.linkPrivacy} onChange={v => patchSection("footer", { linkPrivacy: v })} />
+              <F id="ft-lterms" label="লিংক: শর্তাবলি" value={s.footer.linkTerms} onChange={v => patchSection("footer", { linkTerms: v })} />
+              <F id="ft-lreport" label="লিংক: রিপোর্ট" value={s.footer.linkReport} onChange={v => patchSection("footer", { linkReport: v })} />
+              <F id="ft-lenglish" label="লিংক: English" value={s.footer.linkEnglish} onChange={v => patchSection("footer", { linkEnglish: v })} />
+            </div>
+            <TA id="ft-tagline" label="ফুটারের ট্যাগলাইন" rows={2} value={s.footer.tagline} onChange={v => patchSection("footer", { tagline: v })} />
+            <TA id="ft-base" label="ফুটারের নিচের লেখা" rows={2} value={s.footer.baseText} onChange={v => patchSection("footer", { baseText: v })} />
+            <p className="admin-hint">কপিরাইটে {"{year}"} লিখলে প্রতি বছর অটো বর্তমান সাল বসবে। সোশ্যাল লিংক থিম ও সেটিংস ট্যাবে।</p>
+            <button type="submit" className="btn" disabled={busy} style={{ marginTop: 16 }}>ফুটার সেভ করো</button>
+          </form>
+
+          <form className="admin-form" onSubmit={e => { e.preventDefault(); void saveSection({ header: s.header, siteName: s.siteName, tagline: s.tagline }, "হেডার"); }}>
+            <h3 className="admin-h3">হেডার ও নেভিগেশন</h3>
+            <div className="admin-grid-2">
+              <F id="hd-site" label="সাইটের নাম" value={s.siteName} onChange={v => patch({ siteName: v })} />
+              <F id="hd-logo" label="লোগোর অক্ষর" value={s.header.logoLetter} onChange={v => patchSection("header", { logoLetter: v })} />
+              <F id="hd-navgifts" label="নেভ: সব উপহার" value={s.header.navGifts} onChange={v => patchSection("header", { navGifts: v })} />
+              <F id="hd-navmine" label="নেভ: আমার উপহার" value={s.header.navMine} onChange={v => patchSection("header", { navMine: v })} />
+              <F id="hd-navfaq" label="নেভ: জিজ্ঞাসা" value={s.header.navFaq} onChange={v => patchSection("header", { navFaq: v })} />
+              <F id="hd-cta" label="CTA বাটনের লেখা" value={s.header.ctaText} onChange={v => patchSection("header", { ctaText: v })} />
+              <F id="hd-lang" label="ভাষা লিংকের লেখা" value={s.header.langLabel} onChange={v => patchSection("header", { langLabel: v })} />
+              <F id="hd-tagline" label="সাইটের ট্যাগলাইন" value={s.tagline} onChange={v => patch({ tagline: v })} />
+            </div>
+            <button type="submit" className="btn" disabled={busy} style={{ marginTop: 16 }}>হেডার সেভ করো</button>
+          </form>
+
+          {homeEditor("bn", "হোমপেজ (বাংলা)")}
+          {homeEditor("en", "হোমপেজ (English)")}
+
+          <form className="admin-form" onSubmit={e => { e.preventDefault(); void saveSection({ catalog: s.catalog }, "ক্যাটালগ"); }}>
+            <h3 className="admin-h3">ক্যাটালগ পেজ</h3>
+            <div className="admin-grid-2">
+              <F id="cat-bn-h" label="শিরোনাম (বাংলা)" value={s.catalog.bn.heading} onChange={v => patchCatalog("bn", { heading: v })} />
+              <F id="cat-en-h" label="Heading (English)" value={s.catalog.en.heading} onChange={v => patchCatalog("en", { heading: v })} />
+              <F id="cat-bn-st" label="স্টিকার লেখা (বাংলা)" value={s.catalog.bn.sticker} onChange={v => patchCatalog("bn", { sticker: v })} />
+              <F id="cat-en-st" label="Sticker (English)" value={s.catalog.en.sticker} onChange={v => patchCatalog("en", { sticker: v })} />
+              <F id="cat-bn-search" label="খোঁজার ঘরের লেখা (বাংলা)" value={s.catalog.bn.searchPlaceholder} onChange={v => patchCatalog("bn", { searchPlaceholder: v })} />
+              <F id="cat-en-search" label="Search placeholder (English)" value={s.catalog.en.searchPlaceholder} onChange={v => patchCatalog("en", { searchPlaceholder: v })} />
+            </div>
+            <TA id="cat-bn-sub" label="উপ-লেখা (বাংলা, খালি রাখলে দেখাবে না)" rows={2} value={s.catalog.bn.subtext} onChange={v => patchCatalog("bn", { subtext: v })} />
+            <TA id="cat-en-sub" label="Subtext (English)" rows={2} value={s.catalog.en.subtext} onChange={v => patchCatalog("en", { subtext: v })} />
+            <button type="submit" className="btn" disabled={busy} style={{ marginTop: 16 }}>ক্যাটালগ সেভ করো</button>
+          </form>
+
+          <form className="admin-form" onSubmit={e => { e.preventDefault(); void saveSection({ pages: s.pages }, "পেজসমূহ"); }}>
+            <h3 className="admin-h3">পেজসমূহ (আমাদের কথা / যোগাযোগ / জিজ্ঞাসা / গোপনীয়তা / শর্তাবলি)</h3>
+            <div className="admin-grid-2">
+              <F id="pg-about-t" label="আমাদের কথা — শিরোনাম" value={s.pages.aboutTitle} onChange={v => patchSection("pages", { aboutTitle: v })} />
+              <F id="pg-contact-t" label="যোগাযোগ — শিরোনাম" value={s.pages.contactTitle} onChange={v => patchSection("pages", { contactTitle: v })} />
+              <F id="pg-faq-t" label="জিজ্ঞাসা — শিরোনাম" value={s.pages.faqTitle} onChange={v => patchSection("pages", { faqTitle: v })} />
+              <F id="pg-privacy-t" label="গোপনীয়তা — শিরোনাম" value={s.pages.privacyTitle} onChange={v => patchSection("pages", { privacyTitle: v })} />
+              <F id="pg-terms-t" label="শর্তাবলি — শিরোনাম" value={s.pages.termsTitle} onChange={v => patchSection("pages", { termsTitle: v })} />
+            </div>
+            <TA id="pg-about-b" label="আমাদের কথা — লেখা" rows={5} hint="খালি লাইন দিলে নতুন অনুচ্ছেদ।" value={s.pages.aboutBody} onChange={v => patchSection("pages", { aboutBody: v })} />
+            <TA id="pg-contact-b" label="যোগাযোগ — লেখা" rows={3} value={s.pages.contactBody} onChange={v => patchSection("pages", { contactBody: v })} />
+            <TA id="pg-faq" label="জিজ্ঞাসা — প্রশ্ন ও উত্তর" rows={8} hint="প্রতি লাইনে: প্রশ্ন | উত্তর"
+              value={pairLines(s.pages.faqItems)} onChange={v => patchSection("pages", { faqItems: parsePairs(v) })} />
+            <TA id="pg-privacy-b" label="গোপনীয়তা — লেখা" rows={8} value={s.pages.privacyBody} onChange={v => patchSection("pages", { privacyBody: v })} />
+            <TA id="pg-terms-b" label="শর্তাবলি — লেখা" rows={6} value={s.pages.termsBody} onChange={v => patchSection("pages", { termsBody: v })} />
+            <button type="submit" className="btn" disabled={busy} style={{ marginTop: 16 }}>পেজসমূহ সেভ করো</button>
+          </form>
+        </>}
+
+        {tab === "templates" && <>
+          <h2 className="admin-h2">টেমপ্লেট — চালু/বন্ধ, নাম ও বিবরণ</h2>
+          <p className="admin-hint">নাম/বিবরণ খালি রাখলে আসলটাই থাকবে। বদলালে ক্যাটালগ, হোম আর টেমপ্লেট পেজে সঙ্গে সঙ্গে দেখা যাবে।</p>
+          <div className="admin-tpl-list">
+            {TEMPLATES.map(t => {
+              const o = s.templateOverrides[t.slug] ?? { nameBn: "", descBn: "", nameEn: "", descEn: "" };
+              const disabled = s.disabledTemplates.includes(t.slug);
+              const setO = (p: Partial<typeof o>) => setSettings(prev => prev ? {
+                ...prev, templateOverrides: { ...prev.templateOverrides, [t.slug]: { ...o, ...p } },
+              } : prev);
+              return (
+                <form key={t.slug} className={disabled ? "admin-form admin-tpl off" : "admin-form admin-tpl"}
+                  onSubmit={e => { e.preventDefault(); void saveSection({ templateOverrides: { [t.slug]: o } }, `“${t.bn.name}”`); }}>
+                  <div className="admin-tpl-head">
+                    <span><strong className="serif">{t.bn.name}</strong> <span className="mono admin-template-slug">{t.slug}</span></span>
+                    <button type="button" className={disabled ? "btn btn-sm" : "btn ghost btn-sm"} disabled={busy}
+                      aria-pressed={!disabled}
+                      onClick={() => void act({ action: "template-toggle", slug: t.slug, disabled: !disabled },
+                        disabled ? `“${t.bn.name}” চালু করা হয়েছে।` : `“${t.bn.name}” বন্ধ করা হয়েছে।`, false)}>
+                      {disabled ? "চালু করো" : "বন্ধ করো"}
+                    </button>
+                  </div>
+                  <div className="admin-grid-2">
+                    <F id={`tpl-${t.slug}-nbn`} label="নাম (বাংলা)" value={o.nameBn} placeholder={t.bn.name} onChange={v => setO({ nameBn: v })} />
+                    <F id={`tpl-${t.slug}-nen`} label="Name (English)" value={o.nameEn} placeholder={t.en.name} onChange={v => setO({ nameEn: v })} />
+                    <F id={`tpl-${t.slug}-dbn`} label="বিবরণ (বাংলা)" value={o.descBn} placeholder={t.bn.tagline} onChange={v => setO({ descBn: v })} />
+                    <F id={`tpl-${t.slug}-den`} label="Description (English)" value={o.descEn} placeholder={t.en.tagline} onChange={v => setO({ descEn: v })} />
+                  </div>
+                  <button type="submit" className="btn btn-sm" disabled={busy} style={{ marginTop: 14 }}>সেভ করো</button>
+                </form>
+              );
+            })}
+          </div>
+        </>}
+
+        {tab === "users" && <>
+          <h2 className="admin-h2">ব্যবহারকারী</h2>
+          <div className="admin-tools">
+            <input type="search" aria-label="ব্যবহারকারী খোঁজো" placeholder="নাম বা ইমেইল দিয়ে খোঁজো…"
+              value={userQuery} onChange={e => setUserQuery(e.target.value)} />
+          </div>
+          {filteredUsers.length === 0 ? <p className="empty-note">কোনো ব্যবহারকারী পাওয়া যায়নি।</p> : (
+            <div className="table-scroll"><table className="swiss">
+              <thead><tr><th scope="col">নাম</th><th scope="col">ইমেইল</th><th scope="col">উপহার</th><th scope="col">অবস্থা</th><th scope="col">কাজ</th></tr></thead>
+              <tbody>{filteredUsers.map(u => {
+                const id = str(u, "id", "userId");
+                const banned = u.banned === true || u.disabled === true || str(u, "status") === "banned";
+                return (
+                  <tr key={id}>
+                    <td><strong>{str(u, "name") || "—"}</strong></td>
+                    <td className="mono">{str(u, "email")}</td>
+                    <td>{str(u, "giftCount", "gifts", "sentCount") || "—"}</td>
+                    <td><span className={`badge ${banned ? "badge-verm" : "badge-cobalt"}`}>{banned ? "নিষিদ্ধ" : "সক্রিয়"}</span></td>
+                    <td><span className="admin-row-actions">
+                      {banned
+                        ? <button type="button" className="chip" disabled={busy} onClick={() => void act({ action: "unban-user", userId: id }, "নিষেধাজ্ঞা তোলা হয়েছে।")}>নিষেধাজ্ঞা তোলো</button>
+                        : <button type="button" className="chip" disabled={busy} onClick={() => { if (window.confirm("এই ব্যবহারকারীকে নিষিদ্ধ করবে?")) void act({ action: "ban-user", userId: id }, "ব্যবহারকারী নিষিদ্ধ করা হয়েছে।"); }}>নিষিদ্ধ করো</button>}
+                      <button type="button" className="chip" disabled={busy}
+                        onClick={() => { if (window.confirm("এই ব্যবহারকারীর সব উপহার মুছে ফেলবে? ফেরত আনা যাবে না।")) void act({ action: "delete-user-gifts", userId: id }, "উপহারগুলো মুছে ফেলা হয়েছে।"); }}>সব উপহার মুছো</button>
+                    </span></td>
+                  </tr>
+                );
+              })}</tbody>
+            </table></div>
+          )}
+        </>}
+
+        {tab === "gifts" && <>
+          <h2 className="admin-h2">উপহার</h2>
+          <div className="admin-tools">
+            <input type="search" aria-label="উপহার খোঁজো" placeholder="লিংক, নাম বা টেমপ্লেট দিয়ে খোঁজো…"
+              value={giftQuery} onChange={e => setGiftQuery(e.target.value)} />
+            <select aria-label="অবস্থা অনুযায়ী" value={giftStatus} onChange={e => setGiftStatus(e.target.value)}>
+              <option value="all">সব অবস্থা</option><option value="active">চালু</option>
+              <option value="revoked">বন্ধ</option><option value="reported">রিপোর্ট হয়েছে</option><option value="expired">মেয়াদ শেষ</option>
+            </select>
+          </div>
+          {filteredGifts.length === 0 ? <p className="empty-note">কোনো উপহার পাওয়া যায়নি।</p> : (
+            <div className="table-scroll"><table className="swiss">
+              <thead><tr><th scope="col">লিংক</th><th scope="col">টেমপ্লেট</th><th scope="col">প্রেরক → প্রাপক</th><th scope="col">অবস্থা</th><th scope="col">খুলেছে</th><th scope="col">তারিখ</th><th scope="col">কাজ</th></tr></thead>
+              <tbody>{filteredGifts.map(g => {
+                const slug = str(g, "slug", "publicSlug", "public_slug");
+                return (
+                  <tr key={slug}>
+                    <td className="mono"><Link href={`/g/${slug}`} style={{ color: "var(--cobalt)", fontWeight: 700 }}>/g/{slug}</Link></td>
+                    <td>{templateName(str(g, "templateSlug", "template_slug"))}</td>
+                    <td>{str(g, "senderName", "sender_name")} → {str(g, "recipientName", "recipient_name")}</td>
+                    <td><span className="badge badge-cobalt">{str(g, "status") || "active"}</span></td>
+                    <td>{str(g, "openCount", "open_count") || "0"}</td>
+                    <td style={{ whiteSpace: "nowrap" }}>{fmt(g.createdAt ?? g.created_at)}</td>
+                    <td><span className="admin-row-actions">
+                      <button type="button" className="chip" disabled={busy} onClick={() => void act({ action: "gift-revoke", slug }, "উপহারের লিংক বন্ধ করা হয়েছে।")}>লিংক বন্ধ</button>
+                      <button type="button" className="chip" disabled={busy}
+                        onClick={() => { if (window.confirm("উপহারটা পুরোপুরি মুছে ফেলবে?")) void act({ action: "gift-delete", slug }, "উপহার মুছে ফেলা হয়েছে।"); }}>মুছো</button>
+                    </span></td>
+                  </tr>
+                );
+              })}</tbody>
+            </table></div>
+          )}
+        </>}
+
+        {tab === "reports" && <>
+          <h2 className="admin-h2">রিপোর্টের সারি</h2>
+          {data.reports.length === 0 ? <p className="empty-note">কোনো রিপোর্ট নেই। ভালো খবর।</p> : (
+            <div className="report-list">{data.reports.map(r => {
+              const id = str(r, "id");
+              const gift = (typeof r.gift === "object" && r.gift !== null ? r.gift : {}) as Row;
+              const slug = str(r, "giftSlug", "gift_slug", "slug") || str(gift, "slug", "publicSlug");
+              const message = str(r, "message", "body", "content") || str(gift, "message", "body", "content");
+              const sender = str(gift, "senderName", "sender_name") || str(r, "senderName");
+              const recipient = str(gift, "recipientName", "recipient_name") || str(r, "recipientName");
+              return (
+                <article key={id} className="report-card">
+                  <div className="gift-card-head">
+                    <div>
+                      <p className="gift-card-kicker">{str(r, "status") || "রিপোর্ট"}</p>
+                      <h3 className="serif gift-card-name">{str(r, "reason") || "কারণ দেওয়া হয়নি"}</h3>
+                    </div>
+                    {slug && <Link className="btn ghost btn-sm" href={`/g/${slug}`}>উপহারটা দেখো</Link>}
+                  </div>
+                  {str(r, "details") && <p className="report-details">{str(r, "details")}</p>}
+                  {(sender || recipient || message) && (
+                    <div className="report-gift">
+                      {(sender || recipient) && <p><strong>{sender}</strong> → <strong>{recipient}</strong></p>}
+                      {message && <blockquote>{message}</blockquote>}
+                    </div>
+                  )}
+                  <p className="report-meta">
+                    {slug && <span className="mono">/g/{slug}</span>}
+                    {fmt(r.createdAt ?? r.created_at) && <span>{fmt(r.createdAt ?? r.created_at)}</span>}
+                    {str(r, "note") && <span>নোট: {str(r, "note")}</span>}
+                  </p>
+                  <div className="report-note-row">
+                    <label className="sr-only" htmlFor={`report-note-${id}`}>রিপোর্টে নোট</label>
+                    <input id={`report-note-${id}`} type="text" placeholder="নিজের জন্য নোট লেখো…"
+                      value={notes[id] ?? str(r, "note")} onChange={e => setNotes(n => ({ ...n, [id]: e.target.value }))} />
+                    <button type="button" className="btn ghost btn-sm" disabled={busy}
+                      onClick={() => void act({ action: "report-note", id, note: notes[id] ?? str(r, "note") }, "নোট সেভ হয়েছে।")}>নোট সেভ</button>
+                  </div>
+                  <div className="admin-row-actions" style={{ marginTop: 14 }}>
+                    <button type="button" className="chip" disabled={busy} onClick={() => void act({ action: "report-dismiss", id }, "রিপোর্ট বাতিল করা হয়েছে।")}>বাতিল করো</button>
+                    <button type="button" className="chip" disabled={busy} onClick={() => void act({ action: "report-revoke", id }, "উপহারের লিংক বন্ধ করা হয়েছে।")}>লিংক বন্ধ করো</button>
+                    <button type="button" className="chip" disabled={busy}
+                      onClick={() => { if (window.confirm("প্রেরককে নিষিদ্ধ করবে?")) void act({ action: "report-ban", id }, "প্রেরক নিষিদ্ধ করা হয়েছে।"); }}>প্রেরককে নিষিদ্ধ করো</button>
+                  </div>
+                </article>
+              );
+            })}</div>
+          )}
+        </>}
+
+        {tab === "theme" && <>
+          <h2 className="admin-h2">থিম ও সেটিংস</h2>
+          <form className="admin-form" onSubmit={e => {
+            e.preventDefault();
+            void saveSection({
+              announcement: s.announcement, contactEmail: s.contactEmail, contactPhone: s.contactPhone,
+              contactAddress: s.contactAddress, colors: s.colors, maintenance: s.maintenance,
+              footer: { socialFacebook: s.footer.socialFacebook, socialInstagram: s.footer.socialInstagram, socialYoutube: s.footer.socialYoutube },
+            }, "থিম ও সেটিংস");
+          }}>
+            <div className="admin-grid-2">
+              <F id="th-email" label="যোগাযোগের ইমেইল" type="email" value={s.contactEmail} onChange={v => patch({ contactEmail: v })} placeholder="hello@example.com" />
+              <F id="th-phone" label="যোগাযোগের ফোন" value={s.contactPhone} onChange={v => patch({ contactPhone: v })} placeholder="01XXXXXXXXX" />
+              <F id="th-fb" label="Facebook লিংক" value={s.footer.socialFacebook} onChange={v => patchSection("footer", { socialFacebook: v })} placeholder="https://facebook.com/…" />
+              <F id="th-ig" label="Instagram লিংক" value={s.footer.socialInstagram} onChange={v => patchSection("footer", { socialInstagram: v })} placeholder="https://instagram.com/…" />
+              <F id="th-yt" label="YouTube লিংক" value={s.footer.socialYoutube} onChange={v => patchSection("footer", { socialYoutube: v })} placeholder="https://youtube.com/…" />
+            </div>
+            <TA id="th-address" label="ঠিকানা" rows={2} value={s.contactAddress} onChange={v => patch({ contactAddress: v })} />
+            <F id="th-ann" label="ঘোষণা বার (খালি রাখলে দেখাবে না)" value={s.announcement} onChange={v => patch({ announcement: v })} placeholder="যেমন: ঈদের জন্য নতুন কার্ড এসেছে" />
+            <fieldset className="admin-fieldset">
+              <legend>রং</legend>
+              <div className="admin-colors">
+                {([["primary", "প্রধান রং (ভারমিলিয়ন)"], ["accent", "দ্বিতীয় রং (কোবাল্ট)"], ["marigold", "গাঁদা রং"]] as const).map(([key, label]) => (
+                  <div key={key} className="admin-color">
+                    <label htmlFor={`th-color-${key}`}>{label}</label>
+                    <span className="admin-color-row">
+                      <input id={`th-color-${key}`} type="color" value={s.colors[key]} aria-label={`${label} বেছে নাও`}
+                        onChange={e => patch({ colors: { ...s.colors, [key]: e.target.value } })} />
+                      <input type="text" className="mono" value={s.colors[key]} aria-label={`${label} হেক্স কোড`} pattern="#[0-9a-fA-F]{6}"
+                        onChange={e => patch({ colors: { ...s.colors, [key]: e.target.value } })} />
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </fieldset>
+            <label className="admin-check" htmlFor="th-maintenance">
+              <input id="th-maintenance" type="checkbox" checked={s.maintenance}
+                onChange={e => patch({ maintenance: e.target.checked })} />
+              <span>মেইনটেন্যান্স মোড — চালু থাকলে ভিজিটররা সাইটের বদলে অপেক্ষার বার্তা দেখবে (অ্যাডমিন পাতা খোলা থাকবে)</span>
+            </label>
+            <button type="submit" className="btn" disabled={busy} style={{ marginTop: 20 }}>সেভ করো</button>
+          </form>
+        </>}
+
+        {tab === "account" && <>
+          <h2 className="admin-h2">অ্যাকাউন্ট</h2>
+          <form className="admin-form admin-password-form" onSubmit={async e => {
+            e.preventDefault();
+            const ok = await act({ action: "change-password", current, next }, "পাসওয়ার্ড বদলানো হয়েছে।", false);
+            if (ok) { setCurrent(""); setNext(""); }
+          }}>
+            <h3 className="admin-h3">অ্যাডমিন পাসওয়ার্ড বদলাও</h3>
+            <label htmlFor="admin-current-password">বর্তমান পাসওয়ার্ড</label>
+            <input id="admin-current-password" type="password" autoComplete="current-password" required
+              value={current} onChange={e => setCurrent(e.target.value)} />
+            <label htmlFor="admin-next-password">নতুন পাসওয়ার্ড</label>
+            <input id="admin-next-password" type="password" autoComplete="new-password" required minLength={10}
+              value={next} onChange={e => setNext(e.target.value)} />
+            <button type="submit" className="btn ink" disabled={busy} style={{ marginTop: 20 }}>পাসওয়ার্ড বদলাও</button>
+          </form>
+        </>}
+      </section>
+    </div>
+  );
+}

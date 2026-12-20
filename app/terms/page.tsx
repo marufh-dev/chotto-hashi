@@ -1,10 +1,11 @@
 import StaticPage from "@/components/StaticPage";
 import { pageMetadata } from "@/lib/seo";
+import { getSettings, paragraphs } from "@/lib/settings";
+export const dynamic = "force-dynamic";
 export const metadata = pageMetadata({ title: "শর্তাবলি · ছোট্ট হাসি", description: "ছোট্ট হাসির শর্তাবলি: ফ্রি ব্যক্তিগত উপহার বানানোর নিয়ম, হয়রানি বা প্রতারণামূলক কনটেন্টের নিষেধ, লিংকের মেয়াদ, রিপোর্ট পেলে ব্যবস্থা, আর বাংলাদেশের আইন।", path: "/terms" });
-export default function Page() {
-  return <StaticPage title="শর্তাবলি">
-    <p>ছোট্ট হাসি ফ্রি ব্যক্তিগত উপহার বানানোর সার্ভিস। হয়রানি, হুমকি, প্রতারণা বা অন্যের ক্ষতি হয় এমন কনটেন্ট পাঠানো যাবে না।</p>
-    <p>তুমি যা লিখবে বা আপলোড করবে তার দায় তোমার। রিপোর্ট পেলে আমরা উপহার বন্ধ করে দিতে পারি।</p>
-    <p>লিংক সর্বোচ্চ এক বছর থাকে, ম্যানেজ পেজ থেকে বাড়ানো যায়। সার্ভিস যেমন আছে তেমনই দেওয়া হয়, কোনো গ্যারান্টি ছাড়া। বাংলাদেশের আইন প্রযোজ্য।</p>
+export default async function Page() {
+  const s = await getSettings();
+  return <StaticPage title={s.pages.termsTitle}>
+    {paragraphs(s.pages.termsBody).map(p => <p key={p}>{p}</p>)}
   </StaticPage>;
 }

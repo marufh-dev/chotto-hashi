@@ -4,6 +4,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { OCCASIONS, TEMPLATES, type Locale } from "@chotto/core";
 import { artFor } from "@/lib/art";
+import type { Settings } from "@/lib/settings";
+import { tplDisplay } from "@/lib/display";
 import { Reveal, track } from "./ui";
 
 const BLUR = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnIHdpZHRoPScxNicgaGVpZ2h0PScxMic+PHJlY3Qgd2lkdGg9JzE2JyBoZWlnaHQ9JzEyJyBmaWxsPScjZTlkZmM4Jy8+PC9zdmc+";
@@ -29,7 +31,12 @@ function ArrowIcon() {
   );
 }
 
-export default function Catalog({ locale, initialOccasion = "all", cardHeading = "h3" }: { locale: Locale; initialOccasion?: string; cardHeading?: "h2" | "h3" }) {
+export default function Catalog({ locale, initialOccasion = "all", cardHeading = "h3", settings: settingsProp }: { locale: Locale; initialOccasion?: string; cardHeading?: "h2" | "h3"; settings?: Settings }) {
+  const [fetched, setFetched] = useState<Settings | null>(null);
+  const settings = settingsProp ?? fetched ?? ({
+    templateOverrides: {},
+    catalog: { bn: { searchPlaceholder: "খুঁজো: জন্মদিন, মাফ, ঈদ…" }, en: { searchPlaceholder: "Search: birthday, sorry, Eid…" } },
+  } as Settings);
   const CardTitle = cardHeading;
   const [occasion, setOccasion] = useState(initialOccasion);
   const [query, setQuery] = useState("");
@@ -44,6 +51,7 @@ export default function Catalog({ locale, initialOccasion = "all", cardHeading =
       .then(data => {
         const list = (data as { disabledTemplates?: unknown } | null)?.disabledTemplates;
         if (live && Array.isArray(list)) setDisabled(list.filter((s): s is string => typeof s === "string"));
+        if (live && data && typeof data === "object" && "templateOverrides" in data) setFetched(data as Settings);
       })
       .catch(() => { /* settings unavailable: show the full catalog */ });
     return () => { live = false; };
@@ -58,18 +66,18 @@ export default function Catalog({ locale, initialOccasion = "all", cardHeading =
     if (occasion === "free") items = enabled;
     if (query.trim()) {
       const q = query.toLowerCase();
-      items = items.filter(t => `${t.bn.name} ${t.en.name} ${t.bn.tagline} ${t.en.tagline}`.toLowerCase().includes(q));
+      items = items.filter(t => { const d = tplDisplay(settings, t, locale); return `${t.bn.name} ${t.en.name} ${t.bn.tagline} ${t.en.tagline} ${d.name} ${d.tagline}`.toLowerCase().includes(q); });
     }
-    if (sort === "name") items = [...items].sort((a, b) => a[locale].name.localeCompare(b[locale].name));
+    if (sort === "name") items = [...items].sort((a, b) => tplDisplay(settings, a, locale).name.localeCompare(tplDisplay(settings, b, locale).name));
     if (sort === "favs") items = [...items].sort((a, b) => Number(favs.includes(b.slug)) - Number(favs.includes(a.slug)));
     return items;
-  }, [occasion, query, sort, favs, locale, disabled]);
+  }, [occasion, query, sort, favs, locale, disabled, settings]);
   const prefix = locale === "en" ? "/en" : "";
   const occasionLabel = (id: string) => OCCASIONS.find(o => o.id === id)?.[locale] ?? id;
   return (
     <section aria-label={locale === "bn" ? "উপহারের তালিকা" : "Gift catalog"}>
       <div className="catalog-tools">
-        <input aria-label={locale === "bn" ? "খুঁজো" : "Search"} placeholder={locale === "bn" ? "খুঁজো: জন্মদিন, মাফ, ঈদ…" : "Search: birthday, sorry, Eid…"}
+        <input aria-label={locale === "bn" ? "খুঁজো" : "Search"} placeholder={settings.catalog[locale].searchPlaceholder}
           value={query} onChange={e => setQuery(e.target.value)} />
         <select aria-label="Sort" value={sort} onChange={e => setSort(e.target.value)}>
           <option value="featured">{locale === "bn" ? "সাজানো" : "Featured"}</option>
@@ -88,21 +96,22 @@ export default function Catalog({ locale, initialOccasion = "all", cardHeading =
       <div className="grid-cards">
         {list.map((t, i) => {
           const fav = favs.includes(t.slug);
+          const d = tplDisplay(settings, t, locale);
           return (
             <Reveal key={t.slug} delay={(i % 4) * 70}>
               <article className="ticket-card">
                 <Link className="card-link" href={`${prefix}/gifts/${t.slug}`}
                   onClick={() => track("template_view")}>
                   <span className="img" style={{ display: "block" }}>
-                    <Image src={artFor(t.slug)} alt={locale === "bn" ? `${t.bn.name} উপহারের ছবি — ${t.bn.tagline}` : `${t.en.name} gift illustration — ${t.en.tagline}`} fill loading="lazy"
+                    <Image src={artFor(t.slug)} alt={locale === "bn" ? `${d.name} উপহারের ছবি — ${d.tagline}` : `${d.name} gift illustration — ${d.tagline}`} fill loading="lazy"
                       sizes="(max-width:640px) 92vw, (max-width:1024px) 44vw, 300px"
                       placeholder="blur" blurDataURL={BLUR} />
                     <span className="num-badge">{num(TEMPLATES.indexOf(t) + 1, locale)}</span>
                     <span className="demo-overlay">“{t[locale].demo}”</span>
                   </span>
                   <span className="body" style={{ display: "block" }}>
-                    <CardTitle>{t[locale].name}</CardTitle>
-                    <p>{t[locale].tagline}</p>
+                    <CardTitle>{d.name}</CardTitle>
+                    <p>{d.tagline}</p>
                     <span className="make">{locale === "bn" ? "বানাও" : "Make it"}<ArrowIcon /></span>
                     <span className="stamp">{locale === "bn" ? "ফ্রি" : "FREE"}</span>
                   </span>
@@ -112,7 +121,7 @@ export default function Catalog({ locale, initialOccasion = "all", cardHeading =
                   </span>
                 </Link>
                 <div className="fav-row" style={{ paddingTop: 14 }}>
-                  <button className="chip" aria-pressed={fav} aria-label={`Favourite ${t[locale].name}`}
+                  <button className="chip" aria-pressed={fav} aria-label={`Favourite ${d.name}`}
                     onClick={() => toggleFav(t.slug)}
                     style={fav ? { color: "var(--verm)", borderColor: "var(--verm)" } : undefined}>
                     <HeartIcon filled={fav} />{locale === "bn" ? "পছন্দ" : "Save"}
