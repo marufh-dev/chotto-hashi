@@ -39,6 +39,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const loaded = await Promise.resolve().then(() => getSettings()).catch(() => null);
   const settings = loaded ?? DEFAULTS;
   const pathname = (await headers()).get("x-pathname") ?? "";
+  const en = pathname === "/en" || pathname.startsWith("/en/");
+  const hdr = en ? settings.headerEn : settings.header;
+  const ftr = en ? settings.footerEn : settings.footer;
+  const siteName = en ? (settings.siteNameEn || settings.siteName) : settings.siteName;
+  const prefix = en ? "/en" : "";
   const maintenance = settings.maintenance && !pathname.startsWith("/admin");
   const year = new Date().getFullYear();
   const vars = {
@@ -48,7 +53,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   } as CSSProperties;
 
   return (
-    <html lang={pathname === "/en" || pathname.startsWith("/en/") ? "en" : "bn"} className={`${display.variable} ${body.variable}`}>
+    <html lang={en ? "en" : "bn"} className={`${display.variable} ${body.variable}`}>
       <body style={vars}>
         <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&display=swap" />
         {(settings.announcement ?? "").trim() && (
@@ -58,30 +63,30 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         )}
         <header className="site">
           <div className="wrap header-in">
-            <Link className="logo" href="/" aria-label={`${settings.siteName} — হোম`}>
-              <span className="logo-mark" aria-hidden>{settings.header.logoLetter || settings.siteName.trim().charAt(0) || "ছ"}</span>
-              <span><SiteName name={settings.siteName} /></span>
+            <Link className="logo" href={en ? "/en" : "/"} aria-label={`${siteName} — ${en ? "home" : "হোম"}`}>
+              <span className="logo-mark" aria-hidden>{hdr.logoLetter || siteName.trim().charAt(0) || "ছ"}</span>
+              <span><SiteName name={siteName} /></span>
             </Link>
             <nav className="main" aria-label="Main">
-              <Link href="/gifts">{settings.header.navGifts}</Link>
-              <Link href="/my-gifts">{settings.header.navMine}</Link>
-              <Link href="/faq">{settings.header.navFaq}</Link>
-              <AuthNav />
-              <Link className="keep" href="/en" hrefLang="en">{settings.header.langLabel}</Link>
-              <Link className="btn ink" href="/gifts/man-bhangano/make">{settings.header.ctaText}</Link>
+              <Link href={`${prefix}/gifts`}>{hdr.navGifts}</Link>
+              <Link href="/my-gifts">{hdr.navMine}</Link>
+              <Link href="/faq">{hdr.navFaq}</Link>
+              <AuthNav locale={en ? "en" : "bn"} />
+              <Link className="keep" href={en ? "/" : "/en"} hrefLang={en ? "bn" : "en"}>{hdr.langLabel}</Link>
+              <Link className="btn ink" href={`${prefix}/gifts`}>{hdr.ctaText}</Link>
             </nav>
           </div>
         </header>
         <main>
           {maintenance ? (
             <div className="wrap maintenance">
-              <p className="kicker">{settings.siteName}</p>
-              <h1>একটু সাজগোজ চলছে</h1>
+              <p className="kicker">{siteName}</p>
+              <h1>{en ? "A little makeover is on" : "একটু সাজগোজ চলছে"}</h1>
               <p className="maintenance-text">
-                সাইটটা এখন রক্ষণাবেক্ষণের কাজে সাময়িক বন্ধ আছে। একটু পর আবার এসো — উপহারগুলো যেমন ছিল তেমনই থাকবে।
+                {en ? "The site is briefly down for maintenance. Come back soon — your gifts will be just as you left them." : "সাইটটা এখন রক্ষণাবেক্ষণের কাজে সাময়িক বন্ধ আছে। একটু পর আবার এসো — উপহারগুলো যেমন ছিল তেমনই থাকবে।"}
               </p>
               {settings.contactEmail && (
-                <p>জরুরি দরকার হলে লেখো: <a className="link-under" href={`mailto:${settings.contactEmail}`}>{settings.contactEmail}</a></p>
+                <p>{en ? "Urgent? Write to" : "জরুরি দরকার হলে লেখো"}: <a className="link-under" href={`mailto:${settings.contactEmail}`}>{settings.contactEmail}</a></p>
               )}
             </div>
           ) : children}
@@ -90,43 +95,43 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <div className="wrap">
             <div className="footer-grid">
               <div>
-                <p className="footer-logo"><SiteName name={settings.siteName} /></p>
-                <p style={{ maxWidth: 420 }}>{settings.footer.tagline}</p>
+                <p className="footer-logo"><SiteName name={siteName} /></p>
+                <p style={{ maxWidth: 420 }}>{ftr.tagline}</p>
                 {settings.contactEmail && (
                   <p><a href={`mailto:${settings.contactEmail}`}>{settings.contactEmail}</a></p>
                 )}
               </div>
               <nav className="footer-col" aria-label="Footer">
-                <h2>{settings.footer.col1Heading}</h2>
-                <Link href="/gifts">{settings.footer.linkGifts}</Link>
-                <Link href="/my-gifts">{settings.footer.linkMine}</Link>
-                <Link href="/about">{settings.footer.linkAbout}</Link>
-                <Link href="/faq">{settings.footer.linkFaq}</Link>
+                <h2>{ftr.col1Heading}</h2>
+                <Link href={`${prefix}/gifts`}>{ftr.linkGifts}</Link>
+                <Link href="/my-gifts">{ftr.linkMine}</Link>
+                <Link href="/about">{ftr.linkAbout}</Link>
+                <Link href="/faq">{ftr.linkFaq}</Link>
               </nav>
               <nav className="footer-col" aria-label="Legal">
-                <h2>{settings.footer.col2Heading}</h2>
-                <Link href="/contact">{settings.footer.linkContact}</Link>
-                <Link href="/privacy">{settings.footer.linkPrivacy}</Link>
-                <Link href="/terms">{settings.footer.linkTerms}</Link>
-                <Link href="/report">{settings.footer.linkReport}</Link>
-                <Link href="/en" hrefLang="en">{settings.footer.linkEnglish}</Link>
-                {settings.footer.socialFacebook && <a href={settings.footer.socialFacebook} target="_blank" rel="noopener noreferrer">Facebook</a>}
-                {settings.footer.socialInstagram && <a href={settings.footer.socialInstagram} target="_blank" rel="noopener noreferrer">Instagram</a>}
-                {settings.footer.socialYoutube && <a href={settings.footer.socialYoutube} target="_blank" rel="noopener noreferrer">YouTube</a>}
+                <h2>{ftr.col2Heading}</h2>
+                <Link href="/contact">{ftr.linkContact}</Link>
+                <Link href="/privacy">{ftr.linkPrivacy}</Link>
+                <Link href="/terms">{ftr.linkTerms}</Link>
+                <Link href="/report">{ftr.linkReport}</Link>
+                <Link href={en ? "/" : "/en"} hrefLang={en ? "bn" : "en"}>{ftr.linkEnglish}</Link>
+                {(ftr.socialFacebook || settings.footer.socialFacebook) && <a href={ftr.socialFacebook || settings.footer.socialFacebook} target="_blank" rel="noopener noreferrer">Facebook</a>}
+                {(ftr.socialInstagram || settings.footer.socialInstagram) && <a href={ftr.socialInstagram || settings.footer.socialInstagram} target="_blank" rel="noopener noreferrer">Instagram</a>}
+                {(ftr.socialYoutube || settings.footer.socialYoutube) && <a href={ftr.socialYoutube || settings.footer.socialYoutube} target="_blank" rel="noopener noreferrer">YouTube</a>}
               </nav>
             </div>
             <div className="footer-base">
-              <span>{settings.footer.baseText}</span>
-              <span>{settings.siteName} · {settings.footer.locationText}</span>
+              <span>{ftr.baseText}</span>
+              <span>{siteName} · {ftr.locationText}</span>
             </div>
             <div className="footer-credit">
               <span>
-                {settings.footer.builtWithText}{" "}
-                {settings.footer.developerUrl
-                  ? <a href={settings.footer.developerUrl} target="_blank" rel="noopener noreferrer">{settings.footer.developerName}</a>
-                  : settings.footer.developerName}
+                {ftr.builtWithText}{" "}
+                {ftr.developerUrl
+                  ? <a href={ftr.developerUrl} target="_blank" rel="noopener noreferrer">{ftr.developerName}</a>
+                  : ftr.developerName}
               </span>
-              <span>{settings.footer.copyrightText.replaceAll("{year}", String(year))}</span>
+              <span>{ftr.copyrightText.replaceAll("{year}", String(year))}</span>
             </div>
           </div>
         </footer>

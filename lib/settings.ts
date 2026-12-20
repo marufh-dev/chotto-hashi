@@ -19,20 +19,22 @@ export interface HomeCopy {
 export interface CatalogCopy { heading: string; sticker: string; subtext: string; searchPlaceholder: string; }
 export interface TemplateOverride { nameBn: string; descBn: string; nameEn: string; descEn: string; }
 
+export interface HeaderCopy { logoLetter: string; navGifts: string; navMine: string; navFaq: string; ctaText: string; langLabel: string; }
+export interface FooterCopy {
+  tagline: string; baseText: string; locationText: string;
+  builtWithText: string; developerName: string; developerUrl: string; copyrightText: string;
+  col1Heading: string; linkGifts: string; linkMine: string; linkAbout: string; linkFaq: string;
+  col2Heading: string; linkContact: string; linkPrivacy: string; linkTerms: string; linkReport: string; linkEnglish: string;
+  socialFacebook: string; socialInstagram: string; socialYoutube: string;
+}
 export interface Settings {
-  siteName: string; tagline: string; announcement: string;
+  siteName: string; siteNameEn: string; tagline: string; announcement: string;
   contactEmail: string; contactPhone: string; contactAddress: string;
   maintenance: boolean;
   colors: { primary: string; accent: string; marigold: string };
   disabledTemplates: string[];
-  header: { logoLetter: string; navGifts: string; navMine: string; navFaq: string; ctaText: string; langLabel: string };
-  footer: {
-    tagline: string; baseText: string; locationText: string;
-    builtWithText: string; developerName: string; developerUrl: string; copyrightText: string;
-    col1Heading: string; linkGifts: string; linkMine: string; linkAbout: string; linkFaq: string;
-    col2Heading: string; linkContact: string; linkPrivacy: string; linkTerms: string; linkReport: string; linkEnglish: string;
-    socialFacebook: string; socialInstagram: string; socialYoutube: string;
-  };
+  header: HeaderCopy; headerEn: HeaderCopy;
+  footer: FooterCopy; footerEn: FooterCopy;
   home: { bn: HomeCopy; en: HomeCopy };
   catalog: { bn: CatalogCopy; en: CatalogCopy };
   pages: {
@@ -89,7 +91,7 @@ const HOME_EN: HomeCopy = {
 };
 
 export const DEFAULT_SETTINGS: Settings = {
-  siteName: "ছোট্ট হাসি",
+  siteName: "ছোট্ট হাসি", siteNameEn: "Chotto Hashi",
   tagline: "ছোট্ট উপহার, মনে রাখার মতো হাসি।",
   announcement: "",
   contactEmail: "hello@chottohashi.example",
@@ -108,6 +110,18 @@ export const DEFAULT_SETTINGS: Settings = {
     copyrightText: "© {year} Maruf H. · ছোট্ট হাসি",
     col1Heading: "উপহার", linkGifts: "সব উপহার", linkMine: "আমার উপহার", linkAbout: "আমাদের কথা", linkFaq: "জিজ্ঞাসা",
     col2Heading: "আরও", linkContact: "যোগাযোগ", linkPrivacy: "গোপনীয়তা", linkTerms: "শর্তাবলি", linkReport: "রিপোর্ট", linkEnglish: "English",
+    socialFacebook: "", socialInstagram: "", socialYoutube: "",
+  },
+  headerEn: { logoLetter: "ছ", navGifts: "All gifts", navMine: "My gifts", navFaq: "FAQ", ctaText: "Make it free", langLabel: "বাং" },
+  footerEn: {
+    tagline: "A little gift, a smile to remember.",
+    baseText: "A little gift, a smile to remember. Every gift is free, made in Bangladesh.",
+    locationText: "Dhaka, Bangladesh",
+    builtWithText: "Built with passion by", developerName: "Maruf H.",
+    developerUrl: "https://github.com/marufh-dev",
+    copyrightText: "© {year} Maruf H. · Chotto Hashi",
+    col1Heading: "Gifts", linkGifts: "All gifts", linkMine: "My gifts", linkAbout: "About", linkFaq: "FAQ",
+    col2Heading: "More", linkContact: "Contact", linkPrivacy: "Privacy", linkTerms: "Terms", linkReport: "Report", linkEnglish: "বাংলা",
     socialFacebook: "", socialInstagram: "", socialYoutube: "",
   },
   home: { bn: HOME_BN, en: HOME_EN },
@@ -238,7 +252,7 @@ export function validateSettings(
   const out = clone(base);
 
   if (!mergeStrings(out as unknown as Record<string, unknown>, r, {
-    siteName: 60, tagline: 200, announcement: 300, contactEmail: 120,
+    siteName: 60, siteNameEn: 60, tagline: 200, announcement: 300, contactEmail: 120,
     contactPhone: 40, contactAddress: 300, heroTitle: 160, heroSub: 400, footerText: 300,
   })) return bad;
   if (!out.siteName) return bad;
@@ -262,18 +276,21 @@ export function validateSettings(
       r.disabledTemplates.filter((s): s is string => typeof s === "string" && KNOWN_TEMPLATES.has(s)),
     )];
   }
-  if (!mergeStrings(out.header as unknown as Record<string, unknown>, r.header, {
-    logoLetter: 4, navGifts: 60, navMine: 60, navFaq: 60, ctaText: 60, langLabel: 12,
-  })) return bad;
-  if (!mergeStrings(out.footer as unknown as Record<string, unknown>, r.footer, {
+  const headerCaps = { logoLetter: 4, navGifts: 60, navMine: 60, navFaq: 60, ctaText: 60, langLabel: 12 };
+  if (!mergeStrings(out.header as unknown as Record<string, unknown>, r.header, headerCaps)) return bad;
+  if (!mergeStrings(out.headerEn as unknown as Record<string, unknown>, r.headerEn, headerCaps)) return bad;
+  const footerCaps = {
     tagline: 300, baseText: 300, locationText: 120, builtWithText: 120, developerName: 80,
     developerUrl: 300, copyrightText: 200, col1Heading: 60, linkGifts: 60, linkMine: 60,
     linkAbout: 60, linkFaq: 60, col2Heading: 60, linkContact: 60, linkPrivacy: 60,
     linkTerms: 60, linkReport: 60, linkEnglish: 60,
     socialFacebook: 300, socialInstagram: 300, socialYoutube: 300,
-  })) return bad;
-  for (const url of [out.footer.developerUrl, out.footer.socialFacebook, out.footer.socialInstagram, out.footer.socialYoutube])
-    if (!validUrl(url)) return bad;
+  };
+  if (!mergeStrings(out.footer as unknown as Record<string, unknown>, r.footer, footerCaps)) return bad;
+  if (!mergeStrings(out.footerEn as unknown as Record<string, unknown>, r.footerEn, footerCaps)) return bad;
+  for (const f of [out.footer, out.footerEn])
+    for (const url of [f.developerUrl, f.socialFacebook, f.socialInstagram, f.socialYoutube])
+      if (!validUrl(url)) return bad;
 
   if (r.home !== undefined) {
     if (!isObj(r.home)) return bad;

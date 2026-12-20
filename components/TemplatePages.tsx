@@ -27,7 +27,12 @@ export async function TemplateDetail({ slug, locale }: { slug: string; locale: L
   const settings = await getSettings();
   const d = tplDisplay(settings, tpl, locale);
   const prefix = locale === "en" ? "/en" : "";
-  const related = TEMPLATES.filter(t => t.slug !== slug && t.occasion === tpl.occasion).slice(0, 3);
+  // Same occasion first, then fill from the rest — never include itself
+  // (the old slice(0,3) fallback listed man-bhangano on its own page).
+  const related = [
+    ...TEMPLATES.filter(t => t.slug !== slug && t.occasion === tpl.occasion),
+    ...TEMPLATES.filter(t => t.slug !== slug && t.occasion !== tpl.occasion),
+  ].slice(0, 3);
   const occasionLabel = OCCASIONS.find(o => o.id === tpl.occasion)?.[locale] ?? tpl.occasion;
   const index = TEMPLATES.indexOf(tpl) + 1;
   return (
@@ -63,13 +68,13 @@ export async function TemplateDetail({ slug, locale }: { slug: string; locale: L
             <span className="barcode" aria-hidden />
           </div>
         </article>
-        <div>
+        <div className="related-col">
           <p className="kicker">{occasionLabel}</p>
-          <h2 style={{ fontSize: "clamp(1.9rem,4vw,2.6rem)", marginTop: 10 }}>
+          <h2 className="related-heading">
             {locale === "bn" ? "আরও পছন্দ হতে পারে" : "You may also like"}
           </h2>
           <div style={{ display: "grid", gap: 16, marginTop: 20 }}>
-            {(related.length ? related : TEMPLATES.slice(0, 3)).map(t => (
+            {related.map(t => (
               <Link key={t.slug} href={`${prefix}/gifts/${t.slug}`} className="related-row">
                 {(() => { const rd = tplDisplay(settings, t, locale); return (<>
                 <span className="thumb">

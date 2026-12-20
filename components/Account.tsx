@@ -52,22 +52,24 @@ function errText(data: unknown, fallback = "কিছু একটা গণ্�
 }
 
 /* ---------- header auth nav ---------- */
-export function AuthNav() {
+export function AuthNav({ locale = "bn" }: { locale?: "bn" | "en" }) {
+  const en = locale === "en";
   const [user, setUser] = useState<User | null | undefined>(undefined);
   const router = useRouter();
   useEffect(() => {
     void api<{ user: User | null }>("/api/auth/me").then(r => setUser(r.ok ? r.data.user : null));
   }, []);
-  if (user === undefined) return <span className="auth-nav-slot" aria-hidden />;
-  if (!user) return <Link className="keep" href="/login">লগিন</Link>;
+  // Reserve the exact login-link box while /api/auth/me resolves: no pop-in.
+  if (user === undefined) return <span className="auth-nav-slot keep" aria-hidden>{en ? "Log in" : "লগিন"}</span>;
+  if (!user) return <Link className="keep" href="/login">{en ? "Log in" : "লগিন"}</Link>;
   return (
     <>
-      <Link className="keep" href="/dashboard">আমার অ্যাকাউন্ট</Link>
+      <Link className="keep" href="/dashboard">{en ? "My account" : "আমার অ্যাকাউন্ট"}</Link>
       <button type="button" className="auth-logout keep" onClick={async () => {
         await api("/api/auth/logout", {});
         setUser(null);
         router.refresh();
-      }}>লগআউট</button>
+      }}>{en ? "Log out" : "লগআউট"}</button>
     </>
   );
 }

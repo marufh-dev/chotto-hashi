@@ -287,8 +287,9 @@ export default function Recipient({ gift, preview = false, initialScene = 0 }: {
   }
   function runaway() {
     const w = stageRef.current?.clientWidth ?? 360;
-    const maxX = Math.min(84, Math.max(36, w / 4.2));
-    setNoPos({ x: (Math.random() * 2 - 1) * maxX, y: (Math.random() * 2 - 1) * 42 });
+    // Keep the No button inside the panel: small hops, never past the edge.
+    const maxX = Math.min(42, Math.max(20, w / 9));
+    setNoPos({ x: (Math.random() * 2 - 1) * maxX, y: (Math.random() * 2 - 1) * 26 });
     setAttempts(a => a + 1);
     vibrate(8);
     void event("no_attempt", {}, true);
@@ -356,6 +357,21 @@ export default function Recipient({ gift, preview = false, initialScene = 0 }: {
     } finally { setSendingReply(false); }
   }
   const playHeading = useMemo(() => tpl?.[locale].name ?? "", [tpl, locale]);
+  // Listen + music stay reachable on play/reply scenes too, not just scene 1.
+  const audioBar = (showTts || gift.music !== "none" || showRecord) ? (
+    <div className="story-audio-bar" data-no-nav>
+      {showTts && (
+        <button type="button" className={`story-audio-btn${speaking ? " on" : ""}`} onClick={() => void toggleTts()} aria-pressed={speaking}>
+          <Icon name={speaking ? "stop" : "volume"} size={16} /> {speaking ? t.stopListen : t.listen}
+        </button>
+      )}
+      {gift.music !== "none" && (
+        <button type="button" className="story-audio-btn dark" aria-pressed={sound} onClick={() => setSound(s => !s)}>
+          <Icon name={sound ? "music" : "mute"} size={15} /> {sound ? t.musicOn : t.musicOff}
+        </button>
+      )}
+    </div>
+  ) : null;
 
   return (
     <div ref={stageRef} className={`story-stage theme-sunrise${preview ? " story-preview" : ""}`}
@@ -436,6 +452,7 @@ export default function Recipient({ gift, preview = false, initialScene = 0 }: {
 
       {scene === 2 && (
         <div className="story-panel story-play" key="play">
+          {audioBar}
           <span className="story-kick small">{playHeading}</span>
           {renderPlay()}
         </div>
@@ -449,6 +466,7 @@ export default function Recipient({ gift, preview = false, initialScene = 0 }: {
               : (locale === "bn" ? <>{gift.senderName}কে<br />কিছু বলো</> : <>Say something<br />to {gift.senderName}</>)}
           </div>
           <div className="story-panel" key="reply">
+            {audioBar}
             <h3 className="story-panel-title" style={{ fontSize: 23 }}>{isMan ? t.pickCondition : t.pickReply}</h3>
             <div className="story-chips" data-no-nav>
               {chips.map(c => (
@@ -1062,7 +1080,7 @@ const STORY_CSS = `
 .story-teaser .story-red{color:#ff5a3c}
 .story-teaser-sub{font-size:20px;font-weight:600;text-shadow:0 2px 8px rgb(0 0 0/.65);margin:0 0 20px}
 .story-open-btn{font-size:1.08rem;padding:14px 26px}
-.story-panel{position:absolute;z-index:6;left:16px;right:16px;bottom:30px;max-height:calc(100% - 132px);overflow-y:auto;
+.story-panel{position:absolute;z-index:6;left:16px;right:16px;bottom:30px;max-height:calc(100% - 132px);overflow-y:auto;overflow-x:hidden;
   background:var(--story-paper);border:2.5px solid var(--ink,#17130e);box-shadow:8px 8px 0 var(--ink,#17130e);
   padding:18px 16px 16px;animation:story-in .5s cubic-bezier(.22,1,.36,1) both;scrollbar-width:thin}
 .story-panel-title{font-family:var(--font-display),serif;font-weight:900;font-size:27px;line-height:1.15;margin:0;overflow-wrap:anywhere}
@@ -1087,7 +1105,7 @@ const STORY_CSS = `
 .story-hand footer{font-size:20px;text-align:right}
 .story-play{text-align:center}
 .story-play-msg{font-size:1.18rem;font-weight:600;white-space:pre-wrap;margin:8px 0;overflow-wrap:anywhere}
-.story-choice{display:flex;gap:14px;justify-content:center;align-items:center;margin-top:18px;min-height:118px;flex-wrap:wrap;padding:6px 2px}
+.story-choice{display:flex;gap:14px;justify-content:center;align-items:center;margin-top:18px;min-height:118px;flex-wrap:wrap;padding:10px 26px;overflow:hidden}
 .story-count{font-family:var(--font-display),serif;font-size:6rem;font-weight:900;line-height:1;color:var(--story-red);
   text-shadow:4px 4px 0 var(--ink,#17130e);margin:14px 0;animation:pop .45s cubic-bezier(.34,1.56,.64,1)}
 .story-big-num{font-family:var(--font-display),serif;font-size:3.2rem;font-weight:900;line-height:1.05;margin:8px 0;color:var(--story-blue)}
@@ -1148,7 +1166,7 @@ const STORY_CSS = `
 @keyframes story-shake{0%,100%{transform:rotate(0)}25%{transform:rotate(-7deg) translateX(-5px)}75%{transform:rotate(7deg) translateX(5px)}}
 .story-giftbox{color:var(--story-red);display:grid;place-items:center;margin:10px 0;transition:transform .45s cubic-bezier(.34,1.56,.64,1)}
 .story-headline{font-family:var(--font-display),serif;font-weight:900;font-size:clamp(1.8rem,9vw,2.3rem);line-height:1.12;margin:6px 0;color:var(--story-blue);overflow-wrap:anywhere}
-.story-reply-head{position:absolute;z-index:6;left:20px;right:20px;top:104px;font-family:var(--font-display),serif;
+.story-reply-head{position:absolute;z-index:6;left:66px;right:20px;top:104px;font-family:var(--font-display),serif;
   font-weight:900;font-size:clamp(34px,10vw,44px);line-height:1.12;color:#fff;text-shadow:3px 3px 0 rgb(23 19 14/.85);
   animation:story-in .5s cubic-bezier(.22,1,.36,1) both;overflow-wrap:anywhere}
 .story-chips{display:flex;flex-wrap:wrap;gap:9px;margin:14px 0 4px}
@@ -1165,7 +1183,7 @@ const STORY_CSS = `
 .story-reply-row textarea{flex:1;resize:none;border:2.5px solid var(--ink,#17130e);background:#fff;padding:11px 13px;
   font-size:15.5px;border-radius:0;font-family:var(--font-body),sans-serif;min-width:0}
 .story-send{background:var(--story-red);color:#fff;border:2.5px solid var(--ink,#17130e);box-shadow:4px 4px 0 var(--ink,#17130e);
-  font-weight:800;padding:0 18px;font-size:16px;font-family:var(--font-display),serif;cursor:pointer;
+  font-weight:800;padding:0 18px;font-size:16px;font-family:var(--font-display),serif;cursor:pointer;flex:0 0 auto;white-space:nowrap;
   display:inline-flex;align-items:center;gap:7px}
 .story-send:disabled{opacity:.5;cursor:not-allowed}
 .story-note{margin:11px 0 0;font-size:13.5px;font-weight:600;color:#5c554b;display:flex;align-items:center;gap:7px}
@@ -1179,7 +1197,15 @@ const STORY_CSS = `
 .story-nav.prev{left:10px}.story-nav.next{right:10px}
 @media(max-width:560px){.story-stage{height:min(800px,calc(100dvh - 96px));min-height:540px;box-shadow:6px 6px 0 var(--ink,#17130e)}
   .story-panel{bottom:18px;left:12px;right:12px}}
-.story-preview .story-reply-head{top:86px;font-size:31px}
+.story-preview .story-reply-head{top:86px;font-size:31px;left:66px}
+.story-audio-bar{display:flex;gap:9px;flex-wrap:wrap;margin-bottom:14px}
+.story-play .story-audio-bar{justify-content:center}
+.story-audio-btn{display:inline-flex;align-items:center;gap:7px;min-height:44px;background:#fff;color:var(--ink,#17130e);
+  border:2.5px solid var(--ink,#17130e);box-shadow:4px 4px 0 var(--story-red);padding:8px 14px;cursor:pointer;
+  font-family:var(--font-display),serif;font-weight:900;font-size:15px;white-space:nowrap}
+.story-audio-btn.on{background:var(--story-red);color:#fff}
+.story-audio-btn.dark{background:var(--ink,#17130e);color:var(--story-paper);box-shadow:4px 4px 0 var(--story-gold);
+  font-family:var(--font-body),sans-serif;font-weight:700;font-size:13.5px}
 .story-claim{margin-top:18px;border-top:2.5px dashed var(--ink,#17130e);padding-top:16px}
 .story-claim-btn{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;background:var(--story-blue);
   color:#fff;border:2.5px solid var(--ink,#17130e);box-shadow:5px 5px 0 var(--ink,#17130e);padding:13px 16px;cursor:pointer;

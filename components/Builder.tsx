@@ -1,6 +1,5 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import dynamic from "next/dynamic";
 import type { Gift, Locale, TemplateDef, TemplateFieldDef } from "@chotto/core";
 import { MUSIC, RELATIONSHIPS, TEMPLATE_FIELDS, defaultConfig, parseList, parsePairs, suggestionsFor } from "@chotto/core";
 import { Icon, VoicePlayer, speakServerSegments, stopSpeech, track, useMusic, type VoiceMode } from "./ui";
@@ -9,7 +8,7 @@ import { CURATED_TIMEZONES, wallTimeInTzToIso } from "../lib/tz";
 import Image from "next/image";
 import { artFor } from "../lib/art";
 
-const Recipient = dynamic(() => import("./Recipient"), { loading: () => <div className="skeleton" style={{ height: 560 }} /> });
+import Recipient from "./Recipient";
 
 const L = {
   bn: { recipient: "কার জন্য", sender: "তোমার নাম", relation: "সম্পর্ক", message: "বার্তা", music: "সুর",
@@ -72,6 +71,14 @@ const L = {
       both: "Your recording, plus a read-aloud button.", none: "No voice at all, just words and photo." } as Record<VoiceMode, string> },
 };
 
+const RELATION_LABELS: Record<string, { bn: string; en: string }> = {
+  girlfriend: { bn: "প্রেমিকা", en: "Girlfriend" }, boyfriend: { bn: "প্রেমিক", en: "Boyfriend" },
+  wife: { bn: "স্ত্রী", en: "Wife" }, husband: { bn: "স্বামী", en: "Husband" },
+  mother: { bn: "মা", en: "Mother" }, father: { bn: "বাবা", en: "Father" },
+  brother: { bn: "ভাই", en: "Brother" }, sister: { bn: "বোন", en: "Sister" },
+  "best-friend": { bn: "সেরা বন্ধু", en: "Best friend" }, teacher: { bn: "শিক্ষক", en: "Teacher" },
+  other: { bn: "অন্য কেউ", en: "Someone else" },
+};
 const toLocalInput = (iso: string) => {
   const d = new Date(iso); if (Number.isNaN(d.getTime())) return "";
   const p = (n: number) => String(n).padStart(2, "0");
@@ -144,6 +151,11 @@ export default function Builder({ tpl, locale }: { tpl: TemplateDef; locale: Loc
   }, [config, lists, pairs, voiceMode, wantsTts, ttsText, tpl.slug, form.unlockAt, unlockTz]);
 
   useEffect(() => () => { ttsRun.current += 1; stopSpeech(); }, []);
+  // Success replaces the long form: bring its heading into view (not clipped
+  // under the sticky header, not left at the old scroll position).
+  useEffect(() => {
+    if (result) window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [result]);
   const previewGift: Gift = useMemo(() => ({
     id: "preview", publicSlug: "preview", templateSlug: tpl.slug, locale,
     senderName: form.senderName || (locale === "bn" ? "তুমি" : "You"),
@@ -442,7 +454,7 @@ export default function Builder({ tpl, locale }: { tpl: TemplateDef; locale: Loc
         <input id="sender" required maxLength={60} value={form.senderName} onChange={e => set("senderName", e.target.value)} />
         <label htmlFor="relation">{t.relation}</label>
         <select id="relation" value={form.relationship} onChange={e => set("relationship", e.target.value)}>
-          {RELATIONSHIPS.map(r => <option key={r} value={r}>{r.replace("-", " ")}</option>)}
+          {RELATIONSHIPS.map(r => <option key={r} value={r}>{RELATION_LABELS[r]?.[locale] ?? r}</option>)}
         </select>
 
         {section("02", t.s2)}
@@ -680,7 +692,7 @@ const BUILDER_CSS = `
 .voice-create:disabled{opacity:.55;cursor:wait}
 .voice-preview-col{position:sticky;top:92px;min-width:0}
 .voice-preview-label{margin-bottom:14px}
-.voice-result{--story-red:#e23a1e;--story-gold:#f2a007;padding:34px 28px;text-align:center;max-width:640px;margin:0 auto}
+.voice-result{--story-red:#e23a1e;--story-gold:#f2a007;padding:34px 28px;text-align:center;max-width:640px;margin:0 auto;scroll-margin-top:110px}
 .voice-result-seal{width:92px;height:92px;border-radius:50%;background:var(--story-gold);border:3px solid var(--ink,#17130e);
   display:grid;place-items:center;margin:0 auto 14px;box-shadow:5px 5px 0 var(--ink,#17130e);color:var(--story-red);
   animation:pop .5s cubic-bezier(.34,1.56,.64,1)}

@@ -170,9 +170,12 @@ footer.site a:hover{color:var(--mari)}
 .sec-head{display:flex;justify-content:space-between;align-items:end;gap:20px;flex-wrap:wrap;margin-bottom:30px}
 .sec-head h2{font-size:clamp(2.5rem,5.5vw,4.4rem)}
 .sec-head .note{font-weight:700;margin:0}
-.grid-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(268px,100%),1fr));gap:28px}
-.rail{display:flex;gap:12px;overflow-x:auto;padding:6px 2px 16px;scroll-snap-type:x mandatory;
-  scrollbar-width:thin}
+.grid-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(268px,100%),1fr));gap:30px;
+  padding:6px 12px 16px 2px}
+.grid-cards>*{min-width:0}
+.rail{display:flex;gap:12px;overflow-x:auto;padding:6px 2px 14px;scroll-snap-type:x mandatory;
+  scrollbar-width:none;-ms-overflow-style:none}
+.rail::-webkit-scrollbar{display:none}
 .rail>*{scroll-snap-align:start;flex:0 0 auto}
 .catalog-tools{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:6px 0 14px}
 .catalog-tools input{flex:1 1 240px}
@@ -180,11 +183,11 @@ footer.site a:hover{color:var(--mari)}
 .ticket-card{background:#fff;border:2px solid var(--ink);box-shadow:8px 8px 0 rgb(23 19 12/.92);
   overflow:hidden;height:100%;display:flex;flex-direction:column;
   transition:transform .35s var(--spring),box-shadow .35s var(--ease)}
-.ticket-card:hover,.ticket-card:focus-within{transform:translateY(-10px) rotate(-1deg);
-  box-shadow:14px 16px 0 var(--cobalt)}
+.ticket-card:hover,.ticket-card:focus-within{transform:translateY(-5px) rotate(-.4deg);
+  box-shadow:10px 11px 0 var(--cobalt)}
 .ticket-card .img{position:relative;height:218px;overflow:hidden;flex:0 0 auto;background:var(--paper)}
 .ticket-card .img img{object-fit:cover;transition:transform .65s var(--ease)}
-.ticket-card:hover .img img,.ticket-card:focus-within .img img{transform:scale(1.09)}
+.ticket-card:hover .img img,.ticket-card:focus-within .img img{transform:scale(1.05)}
 .ticket-card .body{padding:17px 20px 18px;position:relative;flex:1}
 .ticket-card h3,.ticket-card h2{font-size:1.62rem;margin-bottom:5px}
 .ticket-card p{margin:0;padding-right:62px;line-height:1.45;color:var(--ink-soft);min-height:48px}
@@ -275,6 +278,8 @@ footer.site a:hover{color:var(--mari)}
 .related-row .thumb{position:relative;width:104px;height:76px;flex:0 0 auto;overflow:hidden;
   border:2px solid var(--ink)}
 .related-row .thumb img{object-fit:cover}
+.related-col{min-width:0}
+.related-heading{font-size:clamp(1.7rem,3.4vw,2.3rem);margin-top:10px;overflow-wrap:break-word}
 .related-row strong{font-family:var(--font-display);font-size:1.32rem;font-weight:900;display:block;line-height:1.15}
 .related-row p{margin:2px 0 0;color:var(--ink-soft);line-height:1.4}
 
@@ -352,7 +357,7 @@ pre.swiss-pre{border:2px solid var(--ink);background:var(--ink);color:var(--pape
 .maintenance-text{font-size:1.22rem;line-height:1.6;max-width:620px}
 
 /* header auth */
-.auth-nav-slot{display:inline-block;width:52px}
+.auth-nav-slot{display:inline-flex;align-items:center;min-height:44px;padding:10px 2px;visibility:hidden;white-space:nowrap}
 .auth-logout{background:none;border:0;padding:0;font:inherit;font-weight:600;
   color:inherit;cursor:pointer}
 .auth-logout:hover{color:var(--verm)}
@@ -602,3 +607,9 @@ nav.main a:not(.btn){padding:10px 2px}
   .admin-side{position:static}
   .voice-preview-col{position:static}
 }
+
+.admin-subnav{display:flex;gap:9px;flex-wrap:wrap;margin:0 0 24px}
+.admin-subnav .chip{text-decoration:none}
+.admin-anchor{scroll-margin-top:110px}
+.admin-form input,.admin-form textarea{max-width:100%}
+@media(max-width:900px){.admin-nav{scrollbar-width:none}.admin-nav::-webkit-scrollbar{display:none}}

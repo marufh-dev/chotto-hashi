@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { templateBySlug } from "@chotto/core";
 
 const BN_DIGITS = "০১২৩৪৫৬৭৮৯";
 const num = (n: number) => String(n).padStart(2, "0").replace(/\d/g, d => BN_DIGITS[Number(d)]);
@@ -109,7 +110,7 @@ export function MyGifts() {
                 <tr key={i.slug}>
                   <td className="num">{num(idx + 1)}</td>
                   <td><strong className="serif" style={{ fontSize: "1.22rem", fontWeight: 900 }}>{i.recipient}</strong></td>
-                  <td>{i.template}</td>
+                  <td>{templateBySlug(i.template)?.bn.name ?? i.template}</td>
                   <td style={{ whiteSpace: "nowrap" }}>{new Date(i.at).toLocaleDateString("bn-BD")}</td>
                   <td>
                     <span style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>

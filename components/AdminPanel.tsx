@@ -27,9 +27,8 @@ const fmt = (v: unknown) => {
 const templateName = (slug: string) => TEMPLATES.find(t => t.slug === slug)?.bn.name ?? slug;
 async function api<T = Record<string, unknown>>(url: string, body?: unknown): Promise<{ ok: boolean; data: T }> {
   try {
-    const res = await fetch(url, body === undefined ? undefined : {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
-    });
+    const res = await fetch(url, { ...(body === undefined ? {} : {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }), signal: AbortSignal.timeout(20_000) });
     return { ok: res.ok, data: (await res.json().catch(() => ({}))) as T };
   } catch { return { ok: false, data: {} as T }; }
 }
@@ -76,6 +75,7 @@ export function AdminPanel() {
   const [giftQuery, setGiftQuery] = useState("");
   const [giftStatus, setGiftStatus] = useState("all");
   const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState(false);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -95,10 +95,17 @@ export function AdminPanel() {
 
   const load = useCallback(async () => {
     const r = await api<{ setupNeeded: boolean; authed: boolean; data?: AdminData }>("/api/admin");
-    if (!r.ok) { setError("অ্যাডমিন পাতা লোড করা গেল না।"); setState("login"); return; }
+    if (!r.ok) { setLoadError(true); setState("login"); return; }
     if (r.data.setupNeeded) { setState("setup"); return; }
     if (!r.data.authed || !r.data.data) { setState("login"); return; }
-    setData(r.data.data); setSettings(r.data.data.settings); setState("authed");
+    const d = r.data.data; const st = (d.settings ?? {}) as Settings; const blank = {} as never;
+    setData({ ...d, users: d.users ?? [], gifts: d.gifts ?? [], reports: d.reports ?? [], stats: d.stats ?? {} });
+    setSettings({ ...st, header: st.header ?? blank, headerEn: st.headerEn ?? blank,
+      footer: st.footer ?? blank, footerEn: st.footerEn ?? blank, pages: st.pages ?? blank,
+      colors: st.colors ?? blank, home: st.home ?? { bn: blank, en: blank },
+      catalog: st.catalog ?? { bn: blank, en: blank },
+      disabledTemplates: st.disabledTemplates ?? [], templateOverrides: st.templateOverrides ?? {} });
+    setState("authed");
   }, []);
   useEffect(() => { void load(); }, [load]);
 
@@ -108,7 +115,7 @@ export function AdminPanel() {
     setBusy(false);
     if (!r.ok) { setError(errText(r.data)); return false; }
     if (successMsg) setNotice(successMsg);
-    if (r.data.settings) setSettings(r.data.settings);
+    if (r.data.settings?.footerEn && r.data.settings?.headerEn) setSettings(r.data.settings);
     if (reload) await load();
     return true;
   }
@@ -122,6 +129,10 @@ export function AdminPanel() {
     <div className="wrap dash-head">
       <p className="kicker">ছোট্ট হাসি · ভেতরের পাতা</p>
       <h1>অ্যাডমিন</h1>
+      {loadError && (<div role="alert" className="alert" style={{ marginTop: 18 }}>
+        <p style={{ margin: "0 0 12px" }}>অ্যাডমিন পাতা লোড করা গেল না — ইন্টারনেট বা সার্ভারের সমস্যা হতে পারে।</p>
+        <button type="button" className="btn" onClick={() => { setState("loading"); void load(); }}>আবার চেষ্টা করো</button>
+      </div>)}
       <form className="auth-card admin-auth" onSubmit={async e => {
         e.preventDefault();
         if (state === "setup" && password !== confirm) { setError("দুইবার দেওয়া পাসওয়ার্ড মিলছে না।"); return; }
@@ -153,7 +164,7 @@ export function AdminPanel() {
 
   const s = settings;
   const patch = (p: Partial<Settings>) => setSettings(prev => (prev ? { ...prev, ...p } : prev));
-  const patchSection = <K extends "header" | "footer" | "pages">(key: K, p: Partial<Settings[K]>) =>
+  const patchSection = <K extends "header" | "headerEn" | "footer" | "footerEn" | "pages">(key: K, p: Partial<Settings[K]>) =>
     setSettings(prev => (prev ? { ...prev, [key]: { ...prev[key], ...p } } : prev));
   const patchHome = (loc: "bn" | "en", p: Partial<Settings["home"]["bn"]>) =>
     setSettings(prev => (prev ? { ...prev, home: { ...prev.home, [loc]: { ...prev.home[loc], ...p } } } : prev));
@@ -181,7 +192,7 @@ export function AdminPanel() {
   const homeEditor = (loc: "bn" | "en", title: string) => {
     const c = s.home[loc];
     return (
-      <form className="admin-form" onSubmit={e => { e.preventDefault(); void saveSection({ home: { [loc]: c } }, title); }}>
+      <form id={loc === "bn" ? "content-home" : undefined} className="admin-form admin-anchor" onSubmit={e => { e.preventDefault(); void saveSection({ home: { [loc]: c } }, title); }}>
         <h3 className="admin-h3">{title}</h3>
         <div className="admin-grid-2">
           <F id={`home-${loc}-kicker`} label="কিকার (উপরের ছোট লেখা)" value={c.kicker} onChange={v => patchHome(loc, { kicker: v })} />
@@ -268,8 +279,13 @@ export function AdminPanel() {
 
         {tab === "content" && <>
           <h2 className="admin-h2">কনটেন্ট — সব লেখা এখান থেকে বদলাও</h2>
+          <nav className="admin-subnav" aria-label="কনটেন্টের অংশ">
+            {[["#content-footer", "ফুটার"], ["#content-header", "হেডার"], ["#content-home", "হোমপেজ"],
+              ["#content-catalog", "ক্যাটালগ"], ["#content-pages", "পেজসমূহ: আমাদের কথা · যোগাযোগ · জিজ্ঞাসা · গোপনীয়তা · শর্তাবলি"]]
+              .map(([href, label]) => <a key={href} className="chip" href={href}>{label}</a>)}
+          </nav>
 
-          <form className="admin-form" onSubmit={e => { e.preventDefault(); void saveSection({ footer: s.footer }, "ফুটার"); }}>
+          <form id="content-footer" className="admin-form admin-anchor" onSubmit={e => { e.preventDefault(); void saveSection({ footer: s.footer, footerEn: s.footerEn }, "ফুটার"); }}>
             <h3 className="admin-h3">ফুটার</h3>
             <div className="admin-grid-2">
               <F id="ft-built" label="Built with লেখা" value={s.footer.builtWithText} onChange={v => patchSection("footer", { builtWithText: v })} />
@@ -291,11 +307,29 @@ export function AdminPanel() {
             </div>
             <TA id="ft-tagline" label="ফুটারের ট্যাগলাইন" rows={2} value={s.footer.tagline} onChange={v => patchSection("footer", { tagline: v })} />
             <TA id="ft-base" label="ফুটারের নিচের লেখা" rows={2} value={s.footer.baseText} onChange={v => patchSection("footer", { baseText: v })} />
+            <h4 className="admin-h3" style={{ marginTop: 22 }}>Footer (English pages)</h4>
+            <div className="admin-grid-2">
+              <F id="ften-tag" label="Footer tagline (EN)" value={s.footerEn.tagline} onChange={v => patchSection("footerEn", { tagline: v })} />
+              <F id="ften-base" label="Footer base text (EN)" value={s.footerEn.baseText} onChange={v => patchSection("footerEn", { baseText: v })} />
+              <F id="ften-loc" label="Location (EN)" value={s.footerEn.locationText} onChange={v => patchSection("footerEn", { locationText: v })} />
+              <F id="ften-copy" label="Copyright (EN)" value={s.footerEn.copyrightText} onChange={v => patchSection("footerEn", { copyrightText: v })} />
+              <F id="ften-col1" label="Column 1 heading (EN)" value={s.footerEn.col1Heading} onChange={v => patchSection("footerEn", { col1Heading: v })} />
+              <F id="ften-col2" label="Column 2 heading (EN)" value={s.footerEn.col2Heading} onChange={v => patchSection("footerEn", { col2Heading: v })} />
+              <F id="ften-lgifts" label="Link: All gifts (EN)" value={s.footerEn.linkGifts} onChange={v => patchSection("footerEn", { linkGifts: v })} />
+              <F id="ften-lmine" label="Link: My gifts (EN)" value={s.footerEn.linkMine} onChange={v => patchSection("footerEn", { linkMine: v })} />
+              <F id="ften-labout" label="Link: About (EN)" value={s.footerEn.linkAbout} onChange={v => patchSection("footerEn", { linkAbout: v })} />
+              <F id="ften-lfaq" label="Link: FAQ (EN)" value={s.footerEn.linkFaq} onChange={v => patchSection("footerEn", { linkFaq: v })} />
+              <F id="ften-lcontact" label="Link: Contact (EN)" value={s.footerEn.linkContact} onChange={v => patchSection("footerEn", { linkContact: v })} />
+              <F id="ften-lprivacy" label="Link: Privacy (EN)" value={s.footerEn.linkPrivacy} onChange={v => patchSection("footerEn", { linkPrivacy: v })} />
+              <F id="ften-lterms" label="Link: Terms (EN)" value={s.footerEn.linkTerms} onChange={v => patchSection("footerEn", { linkTerms: v })} />
+              <F id="ften-lreport" label="Link: Report (EN)" value={s.footerEn.linkReport} onChange={v => patchSection("footerEn", { linkReport: v })} />
+              <F id="ften-lbn" label="Link: বাংলা (EN pages)" value={s.footerEn.linkEnglish} onChange={v => patchSection("footerEn", { linkEnglish: v })} />
+            </div>
             <p className="admin-hint">কপিরাইটে {"{year}"} লিখলে প্রতি বছর অটো বর্তমান সাল বসবে। সোশ্যাল লিংক থিম ও সেটিংস ট্যাবে।</p>
             <button type="submit" className="btn" disabled={busy} style={{ marginTop: 16 }}>ফুটার সেভ করো</button>
           </form>
 
-          <form className="admin-form" onSubmit={e => { e.preventDefault(); void saveSection({ header: s.header, siteName: s.siteName, tagline: s.tagline }, "হেডার"); }}>
+          <form id="content-header" className="admin-form admin-anchor" onSubmit={e => { e.preventDefault(); void saveSection({ header: s.header, headerEn: s.headerEn, siteName: s.siteName, siteNameEn: s.siteNameEn, tagline: s.tagline }, "হেডার"); }}>
             <h3 className="admin-h3">হেডার ও নেভিগেশন</h3>
             <div className="admin-grid-2">
               <F id="hd-site" label="সাইটের নাম" value={s.siteName} onChange={v => patch({ siteName: v })} />
@@ -306,6 +340,12 @@ export function AdminPanel() {
               <F id="hd-cta" label="CTA বাটনের লেখা" value={s.header.ctaText} onChange={v => patchSection("header", { ctaText: v })} />
               <F id="hd-lang" label="ভাষা লিংকের লেখা" value={s.header.langLabel} onChange={v => patchSection("header", { langLabel: v })} />
               <F id="hd-tagline" label="সাইটের ট্যাগলাইন" value={s.tagline} onChange={v => patch({ tagline: v })} />
+              <F id="hden-site" label="Site name (English)" value={s.siteNameEn} onChange={v => patch({ siteNameEn: v })} />
+              <F id="hden-navgifts" label="Nav: All gifts (EN)" value={s.headerEn.navGifts} onChange={v => patchSection("headerEn", { navGifts: v })} />
+              <F id="hden-navmine" label="Nav: My gifts (EN)" value={s.headerEn.navMine} onChange={v => patchSection("headerEn", { navMine: v })} />
+              <F id="hden-navfaq" label="Nav: FAQ (EN)" value={s.headerEn.navFaq} onChange={v => patchSection("headerEn", { navFaq: v })} />
+              <F id="hden-cta" label="CTA text (EN)" value={s.headerEn.ctaText} onChange={v => patchSection("headerEn", { ctaText: v })} />
+              <F id="hden-lang" label="ভাষা লিংক EN পেজে (বাং)" value={s.headerEn.langLabel} onChange={v => patchSection("headerEn", { langLabel: v })} />
             </div>
             <button type="submit" className="btn" disabled={busy} style={{ marginTop: 16 }}>হেডার সেভ করো</button>
           </form>
@@ -313,7 +353,7 @@ export function AdminPanel() {
           {homeEditor("bn", "হোমপেজ (বাংলা)")}
           {homeEditor("en", "হোমপেজ (English)")}
 
-          <form className="admin-form" onSubmit={e => { e.preventDefault(); void saveSection({ catalog: s.catalog }, "ক্যাটালগ"); }}>
+          <form id="content-catalog" className="admin-form admin-anchor" onSubmit={e => { e.preventDefault(); void saveSection({ catalog: s.catalog }, "ক্যাটালগ"); }}>
             <h3 className="admin-h3">ক্যাটালগ পেজ</h3>
             <div className="admin-grid-2">
               <F id="cat-bn-h" label="শিরোনাম (বাংলা)" value={s.catalog.bn.heading} onChange={v => patchCatalog("bn", { heading: v })} />
@@ -328,7 +368,7 @@ export function AdminPanel() {
             <button type="submit" className="btn" disabled={busy} style={{ marginTop: 16 }}>ক্যাটালগ সেভ করো</button>
           </form>
 
-          <form className="admin-form" onSubmit={e => { e.preventDefault(); void saveSection({ pages: s.pages }, "পেজসমূহ"); }}>
+          <form id="content-pages" className="admin-form admin-anchor" onSubmit={e => { e.preventDefault(); void saveSection({ pages: s.pages, contactEmail: s.contactEmail, contactPhone: s.contactPhone, contactAddress: s.contactAddress }, "পেজসমূহ"); }}>
             <h3 className="admin-h3">পেজসমূহ (আমাদের কথা / যোগাযোগ / জিজ্ঞাসা / গোপনীয়তা / শর্তাবলি)</h3>
             <div className="admin-grid-2">
               <F id="pg-about-t" label="আমাদের কথা — শিরোনাম" value={s.pages.aboutTitle} onChange={v => patchSection("pages", { aboutTitle: v })} />
@@ -337,11 +377,21 @@ export function AdminPanel() {
               <F id="pg-privacy-t" label="গোপনীয়তা — শিরোনাম" value={s.pages.privacyTitle} onChange={v => patchSection("pages", { privacyTitle: v })} />
               <F id="pg-terms-t" label="শর্তাবলি — শিরোনাম" value={s.pages.termsTitle} onChange={v => patchSection("pages", { termsTitle: v })} />
             </div>
+            <h4 className="admin-h3" style={{ marginTop: 24 }}>আমাদের কথা পেজ (/about)</h4>
             <TA id="pg-about-b" label="আমাদের কথা — লেখা" rows={5} hint="খালি লাইন দিলে নতুন অনুচ্ছেদ।" value={s.pages.aboutBody} onChange={v => patchSection("pages", { aboutBody: v })} />
+            <h4 className="admin-h3" style={{ marginTop: 24 }}>যোগাযোগ পেজ (/contact)</h4>
             <TA id="pg-contact-b" label="যোগাযোগ — লেখা" rows={3} value={s.pages.contactBody} onChange={v => patchSection("pages", { contactBody: v })} />
+            <div className="admin-grid-2"><div>
+              <F id="pg-contact-email" label="যোগাযোগের ইমেইল (ফুটারেও দেখাবে)" type="email" value={s.contactEmail} onChange={v => patch({ contactEmail: v })} placeholder="hello@yourdomain.com" />
+              <p className="admin-hint">এই ঘরটাই যোগাযোগ ইমেইল চালায় — .example বদলে আসল ইমেইল বসাও।</p></div>
+              <F id="pg-contact-phone" label="যোগাযোগের ফোন" value={s.contactPhone} onChange={v => patch({ contactPhone: v })} placeholder="01XXXXXXXXX" /></div>
+            <TA id="pg-contact-address" label="ঠিকানা" rows={2} value={s.contactAddress} onChange={v => patch({ contactAddress: v })} />
+            <h4 className="admin-h3" style={{ marginTop: 24 }}>জিজ্ঞাসা পেজ (/faq)</h4>
             <TA id="pg-faq" label="জিজ্ঞাসা — প্রশ্ন ও উত্তর" rows={8} hint="প্রতি লাইনে: প্রশ্ন | উত্তর"
               value={pairLines(s.pages.faqItems)} onChange={v => patchSection("pages", { faqItems: parsePairs(v) })} />
+            <h4 className="admin-h3" style={{ marginTop: 24 }}>গোপনীয়তা পেজ (/privacy)</h4>
             <TA id="pg-privacy-b" label="গোপনীয়তা — লেখা" rows={8} value={s.pages.privacyBody} onChange={v => patchSection("pages", { privacyBody: v })} />
+            <h4 className="admin-h3" style={{ marginTop: 24 }}>শর্তাবলি পেজ (/terms)</h4>
             <TA id="pg-terms-b" label="শর্তাবলি — লেখা" rows={6} value={s.pages.termsBody} onChange={v => patchSection("pages", { termsBody: v })} />
             <button type="submit" className="btn" disabled={busy} style={{ marginTop: 16 }}>পেজসমূহ সেভ করো</button>
           </form>
@@ -510,7 +560,10 @@ export function AdminPanel() {
             }, "থিম ও সেটিংস");
           }}>
             <div className="admin-grid-2">
-              <F id="th-email" label="যোগাযোগের ইমেইল" type="email" value={s.contactEmail} onChange={v => patch({ contactEmail: v })} placeholder="hello@example.com" />
+              <div>
+                <F id="th-email" label="যোগাযোগের ইমেইল (ফুটার + যোগাযোগ পেজে দেখাবে)" type="email" value={s.contactEmail} onChange={v => patch({ contactEmail: v })} placeholder="hello@yourdomain.com" />
+                <p className="admin-hint">এই ঘরটাই সাইটের যোগাযোগ ইমেইল চালায়। এখন .example ঠিকানা আছে — আসল ইমেইল বসিয়ে সেভ করলেই ফুটার আর যোগাযোগ পেজে সেটা দেখাবে।</p>
+              </div>
               <F id="th-phone" label="যোগাযোগের ফোন" value={s.contactPhone} onChange={v => patch({ contactPhone: v })} placeholder="01XXXXXXXXX" />
               <F id="th-fb" label="Facebook লিংক" value={s.footer.socialFacebook} onChange={v => patchSection("footer", { socialFacebook: v })} placeholder="https://facebook.com/…" />
               <F id="th-ig" label="Instagram লিংক" value={s.footer.socialInstagram} onChange={v => patchSection("footer", { socialInstagram: v })} placeholder="https://instagram.com/…" />
