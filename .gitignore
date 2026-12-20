@@ -1,10 +1,10 @@
 node_modules
 .next
-.env*.local
 .env
+.env.*
+!.env.example
 *.log
-preview-shots/*.png
 data/
 .DS_Store
 *.tsbuildinfo
-preview-shots-v2/*.png
+preview-shots*/

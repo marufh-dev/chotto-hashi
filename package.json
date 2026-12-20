@@ -2,7 +2,10 @@
   "name": "chotto-hashi",
   "version": "1.0.0",
   "private": true,
-  "workspaces": ["packages/*", "apps/mobile"],
+  "workspaces": [
+    "packages/*",
+    "apps/mobile"
+  ],
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -23,5 +26,14 @@
     "tsx": "^4.19.0",
     "typescript": "^5.8.0"
   },
-  "engines": { "node": ">=20" }
+  "engines": {
+    "node": ">=20"
+  },
+  "description": "Chotto Hashi \u2014 free personalized animated gift links, Bengali-first. By MD Maruf Hossain.",
+  "homepage": "https://chotto-hashi.vercel.app",
+  "author": "MD Maruf Hossain (https://marufh-dev.vercel.app)",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/marufh-dev/chotto-hashi"
+  }
 }
