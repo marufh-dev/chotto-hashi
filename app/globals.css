@@ -818,3 +818,31 @@ input,textarea,select{font-size:max(16px,1rem)}
   .admin-h2{margin:26px 0 14px}
   .dash-head h1{line-height:1.15}
 }
+
+/* ---------- responsive hardening (real-viewport audit 2026-12-20) ---------- */
+img,video,canvas,svg{max-width:100%}
+.logo{min-height:44px}
+nav.main a:not(.btn),footer.site a{display:inline-flex;align-items:center;min-height:44px}
+.footer-col a{min-height:44px}
+.auth-logout{min-height:44px;display:inline-flex;align-items:center}
+label:has(>input[type=checkbox]),label:has(>input[type=radio]){display:flex;gap:10px;align-items:flex-start;min-width:0;overflow-wrap:anywhere}
+label>input[type=checkbox],label>input[type=radio]{width:22px;height:22px;flex:0 0 auto;margin-top:2px}
+@media(max-width:760px){
+  .header-in{flex-wrap:nowrap;gap:8px;padding-top:8px;padding-bottom:8px}
+  .logo{gap:7px;font-size:1.18rem;min-width:0;white-space:nowrap}
+  .logo-mark{width:34px;height:34px;font-size:1.05rem;flex:0 0 auto}
+  nav.main{flex-wrap:nowrap;gap:10px;font-size:.92rem;margin-left:auto}
+  nav.main .btn{padding:9px 13px;white-space:nowrap;min-height:44px;display:inline-flex;align-items:center}
+  nav.main a.keep{white-space:nowrap}
+}
+@media(max-width:430px){
+  .logo>span:last-child{display:none}
+  nav.main{gap:9px;font-size:.9rem}
+  nav.main .btn{padding:9px 11px}
+}
+@media(max-width:340px){
+  nav.main{gap:7px;font-size:.85rem}
+  nav.main .btn{padding:8px 9px}
+}
+@media(max-width:560px){nav.main a.keep[href$="/dashboard"]{display:none}}
+.mono a,.gift-link a{display:inline-flex;align-items:center;min-height:44px;overflow-wrap:anywhere}

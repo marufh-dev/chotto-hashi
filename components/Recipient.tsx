@@ -1274,7 +1274,7 @@ const STORY_CSS = `
 .story-jar-count{position:absolute;right:-4px;bottom:0;background:var(--story-gold);border:2px solid var(--ink,#17130e);
   font-weight:900;font-size:13px;padding:1px 8px;box-shadow:2.5px 2.5px 0 var(--ink,#17130e)}
 .story-note-card{overflow-wrap:anywhere;white-space:pre-wrap}
-.story-report-top{position:absolute;z-index:9;right:14px;top:52px;display:inline-flex;align-items:center;gap:6px;
+.story-report-top{position:absolute;z-index:9;right:14px;top:104px;display:inline-flex;align-items:center;gap:6px;
   min-height:44px;padding:8px 14px;background:rgb(255 253 246/.94);color:#5c554b;border:2px solid var(--ink,#17130e);
   box-shadow:3px 3px 0 var(--ink,#17130e);font-family:var(--font-body),sans-serif;font-weight:800;font-size:13.5px;cursor:pointer}
 .story-report-top:disabled{opacity:.75;cursor:default}
