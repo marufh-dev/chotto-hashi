@@ -110,6 +110,7 @@ export function validateGiftInput(raw: unknown): { ok: true; value: GiftInput } 
     const v = clean(configRaw[k], k === "ttsText" ? 1200 : 600); if (v) config[k] = v;
   }
   if (config.ttsLocale && config.ttsLocale !== "bn" && config.ttsLocale !== "en") delete config.ttsLocale;
+  if (config.unlockTz) { try { new Intl.DateTimeFormat("en", { timeZone: config.unlockTz }); } catch { delete config.unlockTz; } }
   if (config.countdownAt && Number.isNaN(Date.parse(config.countdownAt))) delete config.countdownAt;
   for (const f of TEMPLATE_FIELDS[templateSlug] ?? []) {
     if (f.kind === "select" && config[f.key] && !f.options?.some(o => o.value === config[f.key])) delete config[f.key];
@@ -126,7 +127,7 @@ export function validateGiftInput(raw: unknown): { ok: true; value: GiftInput } 
    newline-joined; pair lists are "title :: note" per line. Recipient
    parses defensively (parseList/parsePairs) so old gifts still render. */
 export const CONFIG_KEYS = [
-  "voiceMode", "ttsText", "ttsLocale",
+  "voiceMode", "ttsText", "ttsLocale", "unlockTz",
   // legacy keys (old gifts) — kept so they keep rendering
   "condition", "awardTitle",
   // man-bhangano

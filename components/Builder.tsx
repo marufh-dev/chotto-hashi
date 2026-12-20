@@ -5,6 +5,7 @@ import type { Gift, Locale, TemplateDef, TemplateFieldDef } from "@chotto/core";
 import { MUSIC, RELATIONSHIPS, TEMPLATE_FIELDS, defaultConfig, parseList, parsePairs, suggestionsFor } from "@chotto/core";
 import { Icon, VoicePlayer, speakServerSegments, stopSpeech, track, useMusic, type VoiceMode } from "./ui";
 import { planTts } from "../lib/banglish";
+import { CURATED_TIMEZONES, wallTimeInTzToIso } from "../lib/tz";
 import Image from "next/image";
 import { artFor } from "../lib/art";
 
@@ -12,7 +13,7 @@ const Recipient = dynamic(() => import("./Recipient"), { loading: () => <div cla
 
 const L = {
   bn: { recipient: "কার জন্য", sender: "তোমার নাম", relation: "সম্পর্ক", message: "বার্তা", music: "সুর",
-    photo: "ছবি (ঐচ্ছিক)", voice: "কণ্ঠ", unlock: "কখন খুলবে (জন্মদিনের সারপ্রাইজ)", unlockHint: "তোমার ফোনের সময় অনুযায়ী। ওই সময়ের আগে লিংক খুললে কাউন্টডাউন দেখাবে, সময় হলেই নিজে নিজে খুলে যাবে। খালি রাখলে এখনই খুলবে।", musicPreview: "শুনে দেখো", musicStop: "থামাও", musicNames: { none: "সুর নয়", piano: "রোমান্টিক পিয়ানো", strings: "শান্ত স্ট্রিংস", lofi: "নরম লো-ফাই", celebration: "উৎসবের সুর" } as Record<string,string>, expiryNames: ["৭ দিন","৩০ দিন","৯০ দিন","১ বছর"], expiry: "লিংক থাকবে", email: "ইমেইল (ঐচ্ছিক, সাড়া পেলে জানাতে)",
+    photo: "ছবি (ঐচ্ছিক)", voice: "কণ্ঠ", unlock: "কখন খুলবে (জন্মদিনের সারপ্রাইজ)", unlockHint: "নিচে টাইমজোন বেছে নাও — যেমন প্রাপক বাংলাদেশে থাকলে Asia/Dhaka রাখলেই BD রাত ১২টায় খুলবে, তুমি আমেরিকায় থাকলেও। ওই সময়ের আগে লিংক খুললে কাউন্টডাউন দেখাবে, সময় হলেই নিজে নিজে খুলে যাবে। খালি রাখলে এখনই খুলবে।", musicPreview: "শুনে দেখো", musicStop: "থামাও", musicNames: { none: "সুর নয়", piano: "রোমান্টিক পিয়ানো", strings: "শান্ত স্ট্রিংস", lofi: "নরম লো-ফাই", celebration: "উৎসবের সুর" } as Record<string,string>, expiryNames: ["৭ দিন","৩০ দিন","৯০ দিন","১ বছর"], expiry: "লিংক থাকবে", email: "ইমেইল (ঐচ্ছিক, সাড়া পেলে জানাতে)",
     create: "ফ্রি উপহার বানাও", creating: "বানানো হচ্ছে", suggest: "বার্তা সাজেশন", preview: "লাইভ প্রিভিউ — প্রাপক যেমন দেখবে",
     warn: "লিংক যার কাছে যাবে, সে-ই খুলতে পারবে। পাবলিক পোস্ট কোরো না।", share: "শেয়ার করো", copy: "লিংক কপি", copied: "কপি হয়েছে",
     manage: "ম্যানেজ লিংক (গোপন রাখো)", done: "তৈরি! এখন পাঠিয়ে দাও", err: "কিছু একটা ভুল হয়েছে, আবার চেষ্টা করো",
@@ -41,7 +42,7 @@ const L = {
     voiceHints: { record: "তুমি রেকর্ড করবে, প্রাপক তোমার গলাই শুনবে।", tts: "বার্তাটা কণ্ঠে পড়ে শোনানো হবে, সব ফোনেই চলবে।",
       both: "তোমার রেকর্ডিংও থাকবে, বার্তা পড়ে শোনানোর বাটনও।", none: "কোনো কণ্ঠ থাকবে না, শুধু লেখা আর ছবি।" } as Record<VoiceMode, string> },
   en: { recipient: "For whom", sender: "Your name", relation: "Relationship", message: "Message", music: "Music",
-    photo: "Photo (optional)", voice: "Voice", unlock: "Unlock at (birthday surprise)", unlockHint: "In your phone\u2019s timezone. Before that moment the link shows a countdown and opens by itself when the time comes. Leave empty to open right away.", musicPreview: "Preview", musicStop: "Stop", musicNames: { none: "No music", piano: "Romantic piano", strings: "Calm strings", lofi: "Soft lo-fi", celebration: "Festive tune" } as Record<string,string>, expiryNames: ["7 days","30 days","90 days","1 year"], expiry: "Link lasts", email: "Email (optional, for reply alerts)",
+    photo: "Photo (optional)", voice: "Voice", unlock: "Unlock at (birthday surprise)", unlockHint: "Pick the timezone below — e.g. keep Asia/Dhaka and it opens at BD midnight even if you are in America. Before that moment the link shows a countdown and opens by itself. Leave empty to open right away.", musicPreview: "Preview", musicStop: "Stop", musicNames: { none: "No music", piano: "Romantic piano", strings: "Calm strings", lofi: "Soft lo-fi", celebration: "Festive tune" } as Record<string,string>, expiryNames: ["7 days","30 days","90 days","1 year"], expiry: "Link lasts", email: "Email (optional, for reply alerts)",
     create: "Create free gift", creating: "Creating", suggest: "Message suggestions", preview: "Live preview — as they will see it",
     warn: "Anyone with the link can open it. Do not post it publicly.", share: "Share", copy: "Copy link", copied: "Copied",
     manage: "Manage link (keep secret)", done: "Done! Send it now", err: "Something went wrong, try again",
@@ -99,6 +100,7 @@ export default function Builder({ tpl, locale }: { tpl: TemplateDef; locale: Loc
     return out;
   });
   const [fieldErr, setFieldErr] = useState<Record<string, string>>({});
+  const [unlockTz, setUnlockTz] = useState("Asia/Dhaka");
   const [previewScene, setPreviewScene] = useState(2); // play scene: template fields visible live
   const [voiceMode, setVoiceMode] = useState<VoiceMode>("both");
   const [photo, setPhoto] = useState<string | undefined>();
@@ -124,8 +126,14 @@ export default function Builder({ tpl, locale }: { tpl: TemplateDef; locale: Loc
   const ttsPlan = useMemo(() => planTts(form.message), [form.message]);
   const ttsText = ttsEdit && ttsEdit.source === form.message ? ttsEdit.text : ttsPlan.ttsText;
   const showTtsConverted = wantsTts && (ttsPlan.kind === "banglish" || ttsPlan.kind === "mixed");
+  const senderTz = useMemo(() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch { return ""; } }, []);
+  const allTimezones = useMemo<string[]>(() => {
+    try { return (Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf?.("timeZone") ?? [...CURATED_TIMEZONES]; }
+    catch { return [...CURATED_TIMEZONES]; }
+  }, []);
   const fullConfig = useMemo(() => {
     const out: Record<string, string> = { ...config, voiceMode };
+    if (tpl.slug === "birthday-countdown" && form.unlockAt) out.unlockTz = unlockTz;
     if (wantsTts && ttsText.trim()) { out.ttsText = ttsText.trim().slice(0, 1200); out.ttsLocale = planTts(ttsText).locale; }
     for (const [k, rows] of Object.entries(lists)) out[k] = rows.map(r => r.trim()).filter(Boolean).join("\n");
     for (const [k, rows] of Object.entries(pairs))
@@ -133,7 +141,7 @@ export default function Builder({ tpl, locale }: { tpl: TemplateDef; locale: Loc
         .map(r => r.note.trim() ? `${r.title.trim()} :: ${r.note.trim()}` : r.title.trim()).join("\n");
     for (const k of Object.keys(out)) if (!out[k]?.trim()) delete out[k];
     return out;
-  }, [config, lists, pairs, voiceMode, wantsTts, ttsText]);
+  }, [config, lists, pairs, voiceMode, wantsTts, ttsText, tpl.slug, form.unlockAt, unlockTz]);
 
   useEffect(() => () => { ttsRun.current += 1; stopSpeech(); }, []);
   const previewGift: Gift = useMemo(() => ({
@@ -245,7 +253,7 @@ export default function Builder({ tpl, locale }: { tpl: TemplateDef; locale: Loc
     try {
       if (typeof navigator !== "undefined" && !navigator.onLine) throw new TypeError("offline");
       const res = await fetch("/api/gifts", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ templateSlug: tpl.slug, locale, ...form, theme: "sunrise", unlockAt: tpl.slug === "birthday-countdown" && form.unlockAt ? new Date(form.unlockAt).toISOString() : undefined,
+        body: JSON.stringify({ templateSlug: tpl.slug, locale, ...form, theme: "sunrise", unlockAt: tpl.slug === "birthday-countdown" && form.unlockAt ? wallTimeInTzToIso(form.unlockAt, unlockTz) || undefined : undefined,
           creatorEmail: form.creatorEmail || undefined, photoDataUrl: photo,
           voiceDataUrl: wantsRecord ? voice : undefined, config: fullConfig }) });
       const data = await res.json().catch(() => ({}));
@@ -528,7 +536,36 @@ export default function Builder({ tpl, locale }: { tpl: TemplateDef; locale: Loc
         {tpl.slug === "birthday-countdown" && (<>
           <label htmlFor="unlock">{t.unlock}</label>
           <input id="unlock" type="datetime-local" value={form.unlockAt} onChange={e => set("unlockAt", e.target.value)} />
+          <label htmlFor="unlock-tz">{locale === "bn" ? "কার সময় অনুযায়ী খুলবে?" : "Opens in whose timezone?"}</label>
+          <select id="unlock-tz" value={unlockTz} onChange={e => setUnlockTz(e.target.value)}>
+            <optgroup label={locale === "bn" ? "সাধারণ" : "Common"}>
+              {CURATED_TIMEZONES.map(z => (
+                <option key={z} value={z}>{z}{z === senderTz ? (locale === "bn" ? " (তোমারটা)" : " (yours)") : ""}</option>
+              ))}
+              {senderTz && !(CURATED_TIMEZONES as readonly string[]).includes(senderTz) && (
+                <option value={senderTz}>{senderTz}{locale === "bn" ? " (তোমারটা)" : " (yours)"}</option>)}
+            </optgroup>
+            <optgroup label={locale === "bn" ? "সব টাইমজোন" : "All timezones"}>
+              {allTimezones.filter(z => !(CURATED_TIMEZONES as readonly string[]).includes(z)).map(z => (
+                <option key={z} value={z}>{z}</option>
+              ))}
+            </optgroup>
+          </select>
           <p className="voice-hint">{t.unlockHint}</p>
+          {form.unlockAt && (() => {
+            const iso = wallTimeInTzToIso(form.unlockAt, unlockTz);
+            if (!iso) return null;
+            const at = new Date(iso);
+            const chosen = at.toLocaleString(locale === "bn" ? "bn-BD" : "en-US", { timeZone: unlockTz, dateStyle: "full", timeStyle: "short" });
+            const mine = senderTz && senderTz !== unlockTz
+              ? at.toLocaleString(locale === "bn" ? "bn-BD" : "en-US", { timeZone: senderTz, dateStyle: "full", timeStyle: "short" }) : "";
+            return (
+              <p className="voice-hint" role="status">
+                {locale === "bn"
+                  ? `খুলবে: ${chosen} (${unlockTz})${mine ? ` = তোমার সময়ে ${mine} (${senderTz})` : ""}`
+                  : `Opens: ${chosen} (${unlockTz})${mine ? ` = ${mine} your time (${senderTz})` : ""}`}
+              </p>);
+          })()}
         </>)}
         <label htmlFor="expiry">{t.expiry}</label>
         <select id="expiry" value={form.expiryDays} onChange={e => set("expiryDays", Number(e.target.value))}>

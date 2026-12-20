@@ -17,7 +17,7 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
   }
   if (gift.unlockAt && Date.parse(gift.unlockAt) > now) {
     return <div className="wrap" style={{ paddingTop: 50 }}>
-      <LockedGift recipientName={gift.recipientName} unlockAt={gift.unlockAt} />
+      <LockedGift recipientName={gift.recipientName} unlockAt={gift.unlockAt} unlockTz={gift.config?.unlockTz} />
     </div>;
   }
   const { creatorEmail, creatorMobile, ...safe } = gift;
