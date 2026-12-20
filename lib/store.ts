@@ -14,15 +14,32 @@ const SB_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const SB_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 export const supabaseReady = Boolean(SB_URL && SB_KEY);
 
+// One retry with backoff on transient Supabase/network failures (5xx, 525,
+// fetch throw). Safe because: GET/PATCH/DELETE are idempotent here, and every
+// POST body carries a client-generated UUID primary key, so a retried create
+// that actually landed first time returns 409, which we treat as success
+// instead of duplicating the gift/event/report.
 async function sb(path: string, init: RequestInit = {}) {
-  const res = await fetch(`${SB_URL}/rest/v1/${path}`, {
-    ...init,
-    headers: { apikey: SB_KEY!, Authorization: `Bearer ${SB_KEY}`, "Content-Type": "application/json", Prefer: "return=representation", ...(init.headers ?? {}) },
-    cache: "no-store",
-  });
-  if (!res.ok) throw new Error(`supabase_${res.status}`);
-  const text = await res.text();
-  return text ? JSON.parse(text) : null;
+  const method = (init.method ?? "GET").toUpperCase();
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetch(`${SB_URL}/rest/v1/${path}`, {
+        ...init,
+        headers: { apikey: SB_KEY!, Authorization: `Bearer ${SB_KEY}`, "Content-Type": "application/json", Prefer: "return=representation", ...(init.headers ?? {}) },
+        cache: "no-store",
+      });
+      if (res.ok) {
+        const text = await res.text();
+        return text ? JSON.parse(text) : null;
+      }
+      if (attempt === 1 && method === "POST" && res.status === 409) return null;
+      const transient = [429, 502, 503, 504, 525].includes(res.status);
+      if (!transient || attempt === 1) throw new Error(`supabase_${res.status}`);
+    } catch (err) {
+      if (attempt === 1 || (err instanceof Error && err.message.startsWith("supabase_"))) throw err;
+    }
+    await new Promise(r => setTimeout(r, 300));
+  }
 }
 function rowToGift(r: Record<string, unknown>): Gift {
   return {
