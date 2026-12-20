@@ -58,9 +58,9 @@ export default function LockedGift({ recipientName, unlockAt, unlockTz }: { reci
         ) : (
           <p>খুলবে <strong>{dhaka}</strong> (ঢাকার সময়)</p>
         )}
-        <div style={{ display: "flex", gap: 10, justifyContent: "center", marginTop: 18 }} role="timer" aria-label="খুলতে বাকি সময়">
+        <div style={{ display: "flex", gap: 8, justifyContent: "center", marginTop: 18, flexWrap: "wrap" }} role="timer" aria-label="খুলতে বাকি সময়">
           {tiles.map(([v, label]) => (
-            <div key={label} style={{ background: "#17130e", color: "#faf3e7", padding: "10px 14px", minWidth: 64, boxShadow: "5px 5px 0 #e23a1e" }}>
+            <div key={label} style={{ background: "#17130e", color: "#faf3e7", padding: "10px 8px", minWidth: 58, flex: "1 1 58px", maxWidth: 84, boxShadow: "5px 5px 0 #e23a1e" }}>
               <div style={{ fontFamily: "var(--font-display)", fontWeight: 900, fontSize: "1.7rem", lineHeight: 1 }}>{v}</div>
               <div style={{ fontSize: ".8rem" }}>{label}</div>
             </div>

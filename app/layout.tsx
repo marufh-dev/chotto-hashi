@@ -21,7 +21,7 @@ export const metadata: Metadata = {
   // layout intentionally sets none so private pages never inherit them.
   twitter: { card: "summary_large_image" },
 };
-export const viewport: Viewport = { themeColor: "#f7f1e3", colorScheme: "light", width: "device-width", initialScale: 1 };
+export const viewport: Viewport = { themeColor: "#f7f1e3", colorScheme: "light", width: "device-width", initialScale: 1, viewportFit: "cover" };
 
 import { DEFAULT_SETTINGS } from "@/lib/settings";
 const DEFAULTS = DEFAULT_SETTINGS;

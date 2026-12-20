@@ -521,3 +521,84 @@ pre.swiss-pre{border:2px solid var(--ink);background:var(--ink);color:var(--pape
   .admin-nav-item{width:auto;white-space:nowrap;flex:0 0 auto}
   .admin-logout{width:auto}
 }
+
+/* ---------- responsive hardening (2026-12-20 audit) ---------- */
+img{height:auto}
+input,textarea,select{font-size:max(16px,1rem)}
+.wrap{padding-left:max(20px,env(safe-area-inset-left));padding-right:max(20px,env(safe-area-inset-right))}
+footer.site{padding-bottom:calc(34px + env(safe-area-inset-bottom))}
+.chip{min-height:44px}
+.btn-sm{min-height:44px}
+.admin-row-actions .chip{min-height:44px;padding:8px 14px}
+nav.main a:not(.btn){padding:10px 2px}
+.auth-logout{min-height:44px;padding:10px 2px}
+.footer-col a{padding:6px 0}
+.table-scroll{-webkit-overflow-scrolling:touch;max-width:100%}
+.catalog-tools select{flex:1 1 150px;min-width:0}
+.occasion-index a{overflow-wrap:break-word;min-height:52px;display:grid;place-items:center}
+@media(max-width:900px){
+  .stat{border-bottom:2px solid var(--ink)}
+  .footer-grid{grid-template-columns:1.4fr 1fr 1fr;gap:24px}
+}
+@media(max-width:760px){
+  .footer-grid{grid-template-columns:1fr}
+  .section{padding:48px 0 4px}
+  .swiss th,.swiss td{padding:11px 12px}
+  .table-scroll .swiss{min-width:520px}
+  .admin-fieldset{padding:12px 14px 16px}
+  .admin-tools select{flex:1 1 150px;min-width:0;width:auto}
+  .gift-card{padding:18px}
+  .report-card{padding:18px}
+}
+@media(max-width:560px){
+  .related-row{gap:12px;padding:10px 12px 10px 10px}
+  .related-row .thumb{width:76px;height:60px}
+  .related-row strong{font-size:1.12rem}
+  .detail-poster .body{padding:20px 18px 24px}
+  .stage{padding:26px 16px;min-height:0}
+  .hero-stats{gap:20px}
+  .hero-stats b{font-size:1.7rem}
+  .ticket-card .img{height:190px}
+  .ticket-card p{padding-right:52px}
+  .stamp{font-size:.92rem;padding:1px 9px;right:10px;bottom:10px}
+  .barcode{width:76px}
+  .perf{padding:9px 14px}
+}
+@media(max-width:420px){
+  .wrap{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
+  .logo{font-size:1.42rem;gap:8px}
+  .logo-mark{width:34px;height:34px;font-size:1.1rem}
+  .header-in{gap:8px;padding-top:10px;padding-bottom:10px}
+  nav.main{gap:12px}
+  nav.main .btn{padding:9px 14px;font-size:.95rem}
+  .hero-title{font-size:clamp(2.75rem,13.5vw,3.6rem)}
+  .hero-in{padding:42px 16px 52px}
+  .hero-cta{gap:16px}
+  .hero-cta .btn{padding:13px 22px;font-size:1.05rem}
+  .occasion-index{grid-template-columns:repeat(2,1fr)}
+  .occasion-index a{padding:13px 6px}
+  .sec-head h2{font-size:clamp(2.1rem,10vw,2.5rem)}
+  .footer-logo{font-size:2.1rem}
+  .footer-base,.footer-credit{font-size:.88rem}
+  .auth-card,.recovery-panel{padding:22px 16px 20px}
+  .admin-form{padding:4px 14px 20px}
+  .admin-side{padding:14px 12px}
+  .dash-head{padding-top:30px}
+  .page-head{padding-top:30px}
+  .gift-meta{gap:8px 12px}
+  .notif{padding:14px 16px}
+  .faq-item summary{font-size:1.14rem;padding:14px 44px 14px 16px}
+  .faq-item p{padding:0 16px 16px}
+  .btn{padding:12px 20px}
+  .recovery-code code{font-size:1.1rem;padding:13px 10px}
+}
+@media(max-height:540px) and (orientation:landscape){
+  .hero{min-height:0}
+  .hero-in{padding:34px 4vw 44px}
+  .hero-title{font-size:clamp(2.6rem,7vw,4.2rem);margin:10px 0}
+  .hero-stats{margin-top:26px}
+  .ticket-float{display:none}
+  header.site{position:static}
+  .admin-side{position:static}
+  .voice-preview-col{position:static}
+}
