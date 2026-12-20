@@ -5,6 +5,7 @@ import { MUSIC, RELATIONSHIPS, TEMPLATE_FIELDS, defaultConfig, parseList, parseP
 import { Icon, VoicePlayer, speakServerSegments, stopSpeech, track, useMusic, type VoiceMode } from "./ui";
 import { planTts } from "../lib/banglish";
 import { CURATED_TIMEZONES, wallTimeInTzToIso } from "../lib/tz";
+import { processPhoto } from "../lib/photo";
 import Image from "next/image";
 import { artFor } from "../lib/art";
 
@@ -193,34 +194,9 @@ export default function Builder({ tpl, locale }: { tpl: TemplateDef; locale: Loc
   async function onPhoto(file: File | undefined) {
     if (!file) return;
     setError(""); setCanRetry(false);
-    if (file.size > 25_000_000) { setError(t.photoBig); return; }
-    const isHeic = /heic|heif/i.test(file.type) || /\.(heic|heif)$/i.test(file.name);
-    let bmp: ImageBitmap;
-    try {
-      bmp = await createImageBitmap(file);
-    } catch {
-      // iOS Safari can often decode HEIC via <img> even when bitmap fails.
-      try {
-        const url = URL.createObjectURL(file);
-        const img = document.createElement("img");
-        await new Promise<void>((res, rej) => { img.onload = () => res(); img.onerror = () => rej(new Error("decode")); img.src = url; });
-        bmp = await createImageBitmap(img);
-        URL.revokeObjectURL(url);
-      } catch { setError(isHeic ? t.photoHeic : t.photoBad); return; }
-    }
-    // Compress until comfortably under the server's 400k-char cap.
-    let maxSide = 900; let dataUrl = "";
-    for (let attempt = 0; attempt < 4; attempt++) {
-      const scale = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
-      const cv = document.createElement("canvas");
-      cv.width = Math.max(1, Math.round(bmp.width * scale)); cv.height = Math.max(1, Math.round(bmp.height * scale));
-      cv.getContext("2d")?.drawImage(bmp, 0, 0, cv.width, cv.height);
-      dataUrl = cv.toDataURL("image/jpeg", 0.8 - attempt * 0.12);
-      if (dataUrl.length < 370_000) break;
-      maxSide = Math.round(maxSide * 0.75);
-    }
-    bmp.close?.();
-    setPhoto(dataUrl);
+    const r = await processPhoto(file);
+    if (r.ok) setPhoto(r.dataUrl);
+    else setError(r.error === "heic" ? t.photoHeic : r.error === "big" ? t.photoBig : t.photoBad);
   }
   async function toggleVoice() {
     if (recorder.current?.state === "recording") { recorder.current.stop(); return; }
@@ -474,7 +450,7 @@ export default function Builder({ tpl, locale }: { tpl: TemplateDef; locale: Loc
 
         {section("04", t.s3)}
         <label htmlFor="photo"><Icon name="camera" size={17} /> {t.photo}</label>
-        <input id="photo" type="file" accept="image/*" onChange={e => { void onPhoto(e.target.files?.[0]); e.target.value = ""; }} />
+        <input id="photo" type="file" accept="image/*,.heic,.heif" onChange={e => { void onPhoto(e.target.files?.[0]); e.target.value = ""; }} />
         {photo && (
           <figure className="voice-photo-pol">
             <img src={photo} alt={form.recipientName || t.photo} />
