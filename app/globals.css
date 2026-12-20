@@ -723,3 +723,98 @@ nav.main a:not(.btn){padding:10px 2px}
   .admin-title{font-size:1.45rem}
   .theme-preview{flex-direction:column}
 }
+
+/* ---------- admin overflow root fix (2026-12-20 phone screenshot) ----------
+   Cause: mobile .admin-shell used grid-template-columns:1fr (=minmax(auto,1fr)),
+   so the nowrap tab strip's min-content (~all chips) widened the single column
+   past the viewport; html overflow-x:clip then cut the right edge with no scroll.
+   Fix: every grid/flex track on admin gets minmax(0,…) / min-width:0 so content
+   shrinks to the viewport and only the tab strip scrolls horizontally. */
+.admin-shell{width:100%;min-width:0}
+.admin-shell>*{min-width:0;max-width:100%}
+.admin-side,.admin-main{min-width:0;max-width:100%}
+.admin-main>*{min-width:0;max-width:100%}
+.admin-nav{min-width:0;max-width:100%}
+.privacy-note{max-width:100%;overflow-wrap:anywhere}
+.admin-main .stat-grid{max-width:100%}
+.admin-main .stat{min-width:0;overflow-wrap:anywhere}
+.admin-main .stat .k{overflow-wrap:anywhere}
+.table-scroll{min-width:0;max-width:100%}
+.admin-form,.admin-collapse,.admin-recent li,.admin-tpl,.report-gift{min-width:0;max-width:100%}
+.admin-form label,.admin-hint,.admin-collapse>summary{overflow-wrap:anywhere}
+.admin-subnav{min-width:0;max-width:100%}
+.admin-subnav .chip{max-width:100%;white-space:normal;text-align:left}
+.admin-tools>*{min-width:0}
+@media(max-width:900px){
+  .admin-shell{grid-template-columns:minmax(0,1fr)}
+  .admin-side{width:100%}
+  .admin-nav{width:100%;min-width:0;overflow-x:auto;overflow-y:hidden;
+    scrollbar-width:thin;padding-right:18px;scroll-padding-inline:8px}
+  .admin-nav::-webkit-scrollbar{display:block;height:6px}
+  .admin-nav::-webkit-scrollbar-thumb{background:var(--ink)}
+  .admin-nav::-webkit-scrollbar-track{background:rgb(23 19 12/.14)}
+  .admin-main .stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:640px){
+  .admin-main .stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .admin-tools input[type="search"],.admin-tools select{width:100%;min-width:0}
+  table.swiss.responsive-cards td,table.swiss.admin-cards td{min-width:0;overflow-wrap:anywhere}
+  table.swiss.responsive-cards td::before,table.swiss.admin-cards td::before{flex:0 1 auto;min-width:0}
+  .admin-tpl-head-left{flex-wrap:wrap}
+  .admin-row-actions{max-width:100%}
+}
+@media(max-width:380px){
+  .admin-main .stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .stat{padding:14px 12px}
+  .privacy-note{padding:12px 14px}
+}
+/* same min-content pattern on public/dashboard grids */
+.footer-grid,.hero-grid,.detail-grid,.occasion-index,.gift-meta,.admin-grid-2{min-width:0}
+.footer-grid>*,.hero-grid>*,.detail-grid>*,.occasion-index>*{min-width:0}
+@media(max-width:900px){
+  .detail-grid{grid-template-columns:minmax(0,1fr)}
+  .occasion-index{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .footer-grid{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr)}
+}
+@media(max-width:860px){.hero-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){
+  .footer-grid{grid-template-columns:minmax(0,1fr)}
+  .admin-grid-2{grid-template-columns:minmax(0,1fr)}
+  .gift-meta{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .stat-grid{grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr))}
+  .stat{min-width:0;overflow-wrap:anywhere}
+}
+@media(max-width:640px){.gift-meta{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+@media(max-width:420px){.occasion-index{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* ---------- fluid typography (2026-12-20) ----------
+   Font sizes scale with viewport via clamp(): readable floor on phones,
+   larger on desktop, never fixed-huge enough to overflow. */
+:root{
+  --fs-body:clamp(15px,1.05vw + 12px,17.5px);
+  --fs-small:clamp(.82rem,.25vw + .76rem,.92rem);
+  --fs-h1:clamp(2rem,5.2vw,4.2rem);
+  --fs-h2:clamp(1.55rem,3.6vw,2.6rem);
+  --fs-h3:clamp(1.18rem,2.2vw,1.6rem);
+}
+body{font-size:var(--fs-body);line-height:1.55}
+p,li,td,th,label{line-height:1.55}
+small,.admin-hint,.stat .k{font-size:var(--fs-small)}
+.dash-head h1,.page-head h1{font-size:var(--fs-h1);line-height:1.12}
+.admin-h2,.sec-head h2{font-size:var(--fs-h2);line-height:1.15}
+.admin-h3,.admin-collapse>summary{font-size:var(--fs-h3);line-height:1.25}
+.admin-title{font-size:clamp(1.5rem,4vw,2.2rem);line-height:1.15}
+.logo{font-size:clamp(1.3rem,3.4vw,1.72rem)}
+.footer-logo{font-size:clamp(1.9rem,5vw,2.6rem)}
+.stat .v{font-size:clamp(1.6rem,5vw,2.5rem);line-height:1.1}
+.hero-sub{font-size:clamp(1.05rem,1.6vw + .6rem,1.28rem);line-height:1.55}
+.btn{font-size:clamp(.95rem,.4vw + .86rem,1.02rem)}
+.chip{font-size:clamp(.88rem,.35vw + .8rem,.96rem)}
+.admin-nav-item{font-size:clamp(.92rem,.4vw + .84rem,1rem)}
+.privacy-note{font-size:clamp(.92rem,.5vw + .82rem,1rem);line-height:1.6}
+input,textarea,select{font-size:max(16px,1rem)}
+@media(max-width:420px){
+  body{line-height:1.5}
+  .admin-h2{margin:26px 0 14px}
+  .dash-head h1{line-height:1.15}
+}
