@@ -29,19 +29,33 @@ function ArrowIcon() {
   );
 }
 
-export default function Catalog({ locale, initialOccasion = "all" }: { locale: Locale; initialOccasion?: string }) {
+export default function Catalog({ locale, initialOccasion = "all", cardHeading = "h3" }: { locale: Locale; initialOccasion?: string; cardHeading?: "h2" | "h3" }) {
+  const CardTitle = cardHeading;
   const [occasion, setOccasion] = useState(initialOccasion);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState("featured");
   const [favs, setFavs] = useState<string[]>([]);
+  const [disabled, setDisabled] = useState<string[]>([]);
   useEffect(() => { try { setFavs(JSON.parse(localStorage.getItem("ch-favs") ?? "[]")); } catch {} }, []);
+  useEffect(() => {
+    let live = true;
+    fetch("/api/settings")
+      .then(r => (r.ok ? r.json() : null))
+      .then(data => {
+        const list = (data as { disabledTemplates?: unknown } | null)?.disabledTemplates;
+        if (live && Array.isArray(list)) setDisabled(list.filter((s): s is string => typeof s === "string"));
+      })
+      .catch(() => { /* settings unavailable: show the full catalog */ });
+    return () => { live = false; };
+  }, []);
   const toggleFav = (slug: string) => {
     const next = favs.includes(slug) ? favs.filter(f => f !== slug) : [...favs, slug];
     setFavs(next); try { localStorage.setItem("ch-favs", JSON.stringify(next)); } catch {}
   };
   const list = useMemo(() => {
-    let items = TEMPLATES.filter(t => occasion === "all" || t.occasion === occasion || (occasion === "free"));
-    if (occasion === "free") items = TEMPLATES;
+    const enabled = TEMPLATES.filter(t => !disabled.includes(t.slug));
+    let items = enabled.filter(t => occasion === "all" || t.occasion === occasion || (occasion === "free"));
+    if (occasion === "free") items = enabled;
     if (query.trim()) {
       const q = query.toLowerCase();
       items = items.filter(t => `${t.bn.name} ${t.en.name} ${t.bn.tagline} ${t.en.tagline}`.toLowerCase().includes(q));
@@ -49,7 +63,7 @@ export default function Catalog({ locale, initialOccasion = "all" }: { locale: L
     if (sort === "name") items = [...items].sort((a, b) => a[locale].name.localeCompare(b[locale].name));
     if (sort === "favs") items = [...items].sort((a, b) => Number(favs.includes(b.slug)) - Number(favs.includes(a.slug)));
     return items;
-  }, [occasion, query, sort, favs, locale]);
+  }, [occasion, query, sort, favs, locale, disabled]);
   const prefix = locale === "en" ? "/en" : "";
   const occasionLabel = (id: string) => OCCASIONS.find(o => o.id === id)?.[locale] ?? id;
   return (
@@ -80,14 +94,14 @@ export default function Catalog({ locale, initialOccasion = "all" }: { locale: L
                 <Link className="card-link" href={`${prefix}/gifts/${t.slug}`}
                   onClick={() => track("template_view")}>
                   <span className="img" style={{ display: "block" }}>
-                    <Image src={artFor(t.slug)} alt="" fill loading="lazy"
+                    <Image src={artFor(t.slug)} alt={locale === "bn" ? `${t.bn.name} উপহারের ছবি — ${t.bn.tagline}` : `${t.en.name} gift illustration — ${t.en.tagline}`} fill loading="lazy"
                       sizes="(max-width:640px) 92vw, (max-width:1024px) 44vw, 300px"
                       placeholder="blur" blurDataURL={BLUR} />
                     <span className="num-badge">{num(TEMPLATES.indexOf(t) + 1, locale)}</span>
                     <span className="demo-overlay">“{t[locale].demo}”</span>
                   </span>
                   <span className="body" style={{ display: "block" }}>
-                    <h3>{t[locale].name}</h3>
+                    <CardTitle>{t[locale].name}</CardTitle>
                     <p>{t[locale].tagline}</p>
                     <span className="make">{locale === "bn" ? "বানাও" : "Make it"}<ArrowIcon /></span>
                     <span className="stamp">{locale === "bn" ? "ফ্রি" : "FREE"}</span>

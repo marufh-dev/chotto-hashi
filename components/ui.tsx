@@ -79,7 +79,7 @@ export function TemplateArt({ t, locale, demo }: { t: TemplateDef; locale: Local
       <span aria-hidden style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", color: "rgb(23 19 12 / .45)" }}>
         <Icon name={t.motif} size={72} />
       </span>
-      <img src={artFor(t.slug)} alt="" loading="lazy"
+      <img src={artFor(t.slug)} alt={locale === "bn" ? `${t.bn.name} উপহারের ছবি — ${t.bn.tagline}` : `${t.en.name} gift illustration — ${t.en.tagline}`} loading="lazy"
         style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }}
         onError={e => { e.currentTarget.style.display = "none"; }} />
       {demo && (
@@ -175,7 +175,8 @@ export function useMusic(music: string, enabled: boolean, ducked = false) {
   }, [music, enabled]);
 }
 
-/* ---------- Text-to-speech (bn-BD + en-US), graceful when no matching voice ---------- */
+/* ---------- Text-to-speech: server voice first (works on every phone,
+   incl. Chrome mobile with no Bangla voice), browser voice as fallback ---------- */
 export type VoiceMode = "record" | "tts" | "both" | "none";
 export function pickVoice(locale: Locale): SpeechSynthesisVoice | null {
   if (typeof window === "undefined" || !("speechSynthesis" in window)) return null;
@@ -184,27 +185,66 @@ export function pickVoice(locale: Locale): SpeechSynthesisVoice | null {
   return voices.find(v => v.lang.toLowerCase().replace("_", "-").startsWith(want + "-"))
     ?? voices.find(v => v.lang.toLowerCase().startsWith(want)) ?? null;
 }
-/** True once we know a matching voice exists; false = hide TTS UI gracefully. */
-export function useTtsAvailable(locale: Locale) {
+/** True once a matching *browser* voice exists. Voices load async on many
+    browsers, so listen for voiceschanged and also poll getVoices() until
+    non-empty for up to 2s. Only a fallback signal now — see useTtsAvailable. */
+export function useBrowserTtsAvailable(locale: Locale) {
   const [ok, setOk] = useState(false);
   useEffect(() => {
     if (!("speechSynthesis" in window)) { setOk(false); return; }
-    const check = () => setOk(!!pickVoice(locale));
+    let settled = false;
+    const check = () => {
+      if (pickVoice(locale)) { settled = true; setOk(true); }
+      else if (window.speechSynthesis.getVoices().length > 0) { settled = true; setOk(false); }
+    };
     check();
     window.speechSynthesis.addEventListener("voiceschanged", check);
-    const t = setTimeout(check, 600);
-    return () => { window.speechSynthesis.removeEventListener("voiceschanged", check); clearTimeout(t); };
+    const started = Date.now();
+    const poll = setInterval(() => {
+      check();
+      if (settled || Date.now() - started > 2000) clearInterval(poll);
+    }, 100);
+    return () => { window.speechSynthesis.removeEventListener("voiceschanged", check); clearInterval(poll); };
   }, [locale]);
   return ok;
 }
-export function stopSpeech() {
-  try { window.speechSynthesis?.cancel(); } catch { /* noop */ }
+/** Server TTS (/api/tts) works everywhere, so TTS UI always shows after mount. */
+export function useServerTtsAvailable() {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => { setMounted(true); }, []);
+  return mounted;
 }
-/** Speak text; returns false if no matching voice (caller hides UI). */
+/** Back-compat name: now always true after mount (server voice + browser fallback). */
+export function useTtsAvailable(_locale?: Locale) {
+  return useServerTtsAvailable();
+}
+
+/* Singleton server-audio element so stopSpeech() can stop it from anywhere. */
+let serverAudio: HTMLAudioElement | null = null;
+let serverAudioUrl: string | null = null;
+let serverGen = 0;
+let serverOnDone: (() => void) | null = null;
+let externalStopGen = 0; // bumped only by stopSpeech(), not natural end
+function stopServerAudio(notify: boolean) {
+  serverGen += 1;
+  const done = serverOnDone; serverOnDone = null;
+  if (serverAudio) { try { serverAudio.pause(); serverAudio.removeAttribute("src"); } catch { /* noop */ } serverAudio = null; }
+  if (serverAudioUrl) { try { URL.revokeObjectURL(serverAudioUrl); } catch { /* noop */ } serverAudioUrl = null; }
+  if (notify) done?.();
+}
+export function stopSpeech() {
+  externalStopGen += 1;
+  try { window.speechSynthesis?.cancel(); } catch { /* noop */ }
+  stopServerAudio(true);
+}
+export const stopAllSpeech = stopSpeech;
+
+/** Speak text with the browser voice; returns false if no matching voice. */
 export function speak(text: string, locale: Locale, onDone?: () => void): boolean {
   const voice = pickVoice(locale);
   if (!voice || !text.trim()) { onDone?.(); return false; }
-  stopSpeech();
+  stopServerAudio(false);
+  try { window.speechSynthesis?.cancel(); } catch { /* noop */ }
   // Chunk long messages: some engines cut a single utterance after ~15s.
   const chunks = text.trim().slice(0, 1200).match(/[^।.!?\n]+[।.!?\n]*/g)?.map(c => c.trim()).filter(Boolean) ?? [text.trim()];
   let done = false;
@@ -218,6 +258,78 @@ export function speak(text: string, locale: Locale, onDone?: () => void): boolea
     window.speechSynthesis.speak(u);
   });
   return true;
+}
+
+/**
+ * Speak text via server TTS (POST /api/tts -> audio/mpeg), so Bangla works
+ * even where the device has no Bangla voice. Falls back to the browser
+ * voice if the server fails. Resolves true once playback has started
+ * (server or fallback), false if neither could speak. Stoppable any time
+ * via stopSpeech(); onDone fires when playback ends, errors, or is stopped.
+ */
+export async function speakServer(text: string, locale: Locale, onDone?: () => void): Promise<boolean> {
+  const clean = text.trim().slice(0, 1200);
+  if (!clean) { onDone?.(); return false; }
+  stopSpeech();
+  const gen = serverGen;
+  try {
+    const res = await fetch("/api/tts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: clean, locale }),
+    });
+    if (gen !== serverGen) return false; // stopped while loading
+    if (!res.ok) throw new Error(`tts_${res.status}`);
+    const blob = await res.blob();
+    if (gen !== serverGen) return false;
+    if (!blob.size || (blob.type && !blob.type.startsWith("audio"))) throw new Error("tts_not_audio");
+    const url = URL.createObjectURL(blob);
+    const audio = new Audio(url);
+    serverAudio = audio; serverAudioUrl = url; serverOnDone = onDone ?? null;
+    const finish = () => { if (serverAudio === audio) stopServerAudio(true); };
+    audio.onended = finish;
+    audio.onerror = finish;
+    try {
+      await audio.play();
+    } catch {
+      if (gen !== serverGen) return false; // stopped, not a playback failure
+      stopServerAudio(false);
+      return speak(clean, locale, onDone);
+    }
+    if (gen !== serverGen) return false;
+    return true;
+  } catch {
+    if (gen !== serverGen) return false; // stopped while loading
+    return speak(clean, locale, onDone);
+  }
+}
+
+/** Speak ordered segments (mixed Bangla/English), each in its own voice. */
+export async function speakServerSegments(
+  segments: { text: string; locale: Locale }[], onDone?: () => void,
+): Promise<boolean> {
+  const list = segments.filter(s => s.text.trim());
+  if (!list.length) { onDone?.(); return false; }
+  if (list.length === 1) return speakServer(list[0].text, list[0].locale, onDone);
+  let index = 0;
+  let settled = false;
+  return new Promise<boolean>(resolve => {
+    const settle = (v: boolean, done = false) => { if (!settled) { settled = true; if (done) onDone?.(); resolve(v); } };
+    const next = () => {
+      if (index >= list.length) { settle(true, true); return; }
+      const seg = list[index++];
+      let genAtStart = -1;
+      const started = speakServer(seg.text, seg.locale, () => {
+        if (externalStopGen !== genAtStart) { settle(false); return; } // user stopped
+        next();
+      });
+      genAtStart = externalStopGen; // speakServer's own stopSpeech already ran
+      void started.then(ok => {
+        if (!ok && externalStopGen === genAtStart) settle(false, true);
+      });
+    };
+    next();
+  });
 }
 
 /* ---------- Recorded-voice waveform player ---------- */

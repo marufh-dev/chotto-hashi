@@ -1,5 +1,6 @@
 import StaticPage from "@/components/StaticPage";
-export const metadata = { title: "গোপনীয়তা" };
+import { pageMetadata } from "@/lib/seo";
+export const metadata = pageMetadata({ title: "গোপনীয়তা নীতি · ছোট্ট হাসি", description: "ছোট্ট হাসির গোপনীয়তা নীতি: উপহার চালাতে যেটুকু তথ্য লাগে শুধু সেটুকুই রাখা হয়, লিংক প্রাইভেট থাকে, তথ্য বিক্রি হয় না, আর ম্যানেজ পেজ থেকে মুছে ফেলা যায়।", path: "/privacy" });
 export default function Page() {
   return <StaticPage title="গোপনীয়তা নীতি">
     <p>আমরা শুধু উপহারটা চালাতে যা লাগে তাই রাখি: নাম, বার্তা, বেছে নেওয়া থিম/মিউজিক, আর তুমি দিলে ছবি, ভয়েস নোট, ইমেইল বা মোবাইল।</p>

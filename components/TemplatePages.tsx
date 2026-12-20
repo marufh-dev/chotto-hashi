@@ -36,7 +36,7 @@ export function TemplateDetail({ slug, locale }: { slug: string; locale: Locale 
       <div className="detail-grid">
         <article className="detail-poster">
           <div className="img">
-            <Image src={artFor(tpl.slug)} alt="" fill priority
+            <Image src={artFor(tpl.slug)} alt={locale === "bn" ? `${tpl.bn.name} উপহারের ছবি — ${tpl.bn.tagline}` : `${tpl.en.name} gift illustration — ${tpl.en.tagline}`} fill priority
               sizes="(max-width:900px) 92vw, 680px" placeholder="blur" blurDataURL={BLUR} />
             <span className="num-badge">{num(index, locale)}</span>
           </div>
@@ -68,7 +68,7 @@ export function TemplateDetail({ slug, locale }: { slug: string; locale: Locale 
             {(related.length ? related : TEMPLATES.slice(0, 3)).map(t => (
               <Link key={t.slug} href={`${prefix}/gifts/${t.slug}`} className="related-row">
                 <span className="thumb">
-                  <Image src={artFor(t.slug)} alt="" fill loading="lazy" sizes="104px"
+                  <Image src={artFor(t.slug)} alt={locale === "bn" ? `${t.bn.name} উপহারের ছবি` : `${t.en.name} gift illustration`} fill loading="lazy" sizes="104px"
                     placeholder="blur" blurDataURL={BLUR} />
                 </span>
                 <span>

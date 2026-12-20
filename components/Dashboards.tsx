@@ -85,6 +85,10 @@ export function MyGifts() {
     <div className="wrap dash-head">
       <p className="kicker">এই ডিভাইসে সেভ করা</p>
       <h1>আমার উপহার</h1>
+      <p style={{ marginTop: 16, fontWeight: 600 }}>
+        অ্যাকাউন্ট থাকলে পাঠানো-পাওয়া সব উপহার আর নোটিফিকেশন এক জায়গায় পাবে:{" "}
+        <Link className="link-under" href="/dashboard">আমার অ্যাকাউন্ট</Link>
+      </p>
       {items.length === 0 && (
         <>
           <p className="empty-note" style={{ margin: "26px 0" }}>এখনো কোনো উপহার বানাওনি এই ডিভাইসে।</p>
@@ -123,71 +127,3 @@ export function MyGifts() {
   );
 }
 
-export function Admin() {
-  const [secret, setSecret] = useState("");
-  const [data, setData] = useState<Record<string, unknown> | null>(null);
-  const [error, setError] = useState("");
-  async function load() {
-    const res = await fetch("/api/admin", { headers: { "x-admin-secret": secret } });
-    if (!res.ok) { setError("অ্যাডমিন সিক্রেট ঠিক নেই, অথবা সার্ভারে সেট করা নেই।"); return; }
-    setError(""); setData(await res.json());
-  }
-  async function act(action: string, slug: string) {
-    await fetch("/api/admin", { method: "POST", headers: { "Content-Type": "application/json", "x-admin-secret": secret },
-      body: JSON.stringify({ action, slug }) });
-    void load();
-  }
-  const reports = (data?.reports as { id: string; giftSlug?: string; gift_slug?: string; reason: string }[]) ?? [];
-  return (
-    <div className="wrap dash-head">
-      <p className="kicker">ছোট্ট হাসি · ভেতরের পাতা</p>
-      <h1>অ্যাডমিন</h1>
-      <label htmlFor="secret">অ্যাডমিন সিক্রেট</label>
-      <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-        <input id="secret" type="password" value={secret} onChange={e => setSecret(e.target.value)} style={{ flex: "1 1 260px" }} />
-        <button className="btn" onClick={() => void load()}>লোড করো</button>
-      </div>
-      {error && <p role="alert" className="alert">{error}</p>}
-      {data && <>
-        <div className="stat-grid">
-          <article className="stat">
-            <p className="k">মোট উপহার</p>
-            <p className="v">{String(data.totalGifts)}</p>
-          </article>
-          <article className="stat">
-            <p className="k">রিপোর্ট</p>
-            <p className="v">{reports.length}</p>
-          </article>
-        </div>
-        <h2 style={{ fontSize: "clamp(1.7rem,4vw,2.3rem)", margin: "8px 0 16px" }}>অ্যানালিটিক্স</h2>
-        <pre className="swiss-pre">{JSON.stringify(data.analytics, null, 2)}</pre>
-        <h2 style={{ fontSize: "clamp(1.7rem,4vw,2.3rem)", margin: "34px 0 16px" }}>রিপোর্ট</h2>
-        {reports.length === 0
-          ? <p className="empty-note">কোনো রিপোর্ট নেই।</p>
-          : (
-            <div className="table-scroll">
-              <table className="swiss">
-                <thead>
-                  <tr><th scope="col">নং</th><th scope="col">উপহার</th><th scope="col">কারণ</th><th scope="col">কাজ</th></tr>
-                </thead>
-                <tbody>
-                  {reports.map((r, i) => (
-                    <tr key={r.id}>
-                      <td className="num">{num(i + 1)}</td>
-                      <td className="mono"><strong>{r.giftSlug ?? r.gift_slug}</strong></td>
-                      <td>{r.reason}</td>
-                      <td>
-                        <button className="chip" onClick={() => void act("takedown", r.giftSlug ?? r.gift_slug ?? "")}>
-                          টেকডাউন
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-      </>}
-    </div>
-  );
-}

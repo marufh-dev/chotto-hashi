@@ -1,4 +1,5 @@
 import Link from "next/link";
+export const metadata = { title: "পাতাটা নেই", robots: { index: false, follow: false } };
 export default function NotFound() {
   return (
     <div className="wrap notfound">

@@ -69,12 +69,12 @@ export default function Home({ locale }: { locale: Locale }) {
         <Link className="ticket-float" href={`${prefix}/gifts/${featured.slug}`}
           aria-label={`${featured[locale].name} — ${featured[locale].tagline}`}>
           <span className="img" style={{ display: "block" }}>
-            <Image src={artFor(featured.slug)} alt="" fill sizes="360px"
+            <Image src={artFor(featured.slug)} alt={locale === "bn" ? `${featured.bn.name} উপহারের ছবি — ${featured.bn.tagline}` : `${featured.en.name} gift illustration — ${featured.en.tagline}`} fill sizes="360px"
               placeholder="blur" blurDataURL={BLUR} />
             <span className="num-badge">{num(1, locale)}</span>
           </span>
           <span className="body" style={{ display: "block" }}>
-            <h3>{featured[locale].name}</h3>
+            <p className="ticket-title">{featured[locale].name}</p>
             <p>{featured[locale].tagline}. “{featured[locale].demo}”</p>
             <span className="stamp">{c.free}</span>
           </span>
