@@ -6,7 +6,7 @@ import { TEMPLATES } from "@chotto/core";
 test("defaults keep current footer credit", () => {
   assert.equal(DEFAULT_SETTINGS.footer.builtWithText, "Built with passion by");
   assert.equal(DEFAULT_SETTINGS.footer.developerName, "Maruf H.");
-  assert.equal(DEFAULT_SETTINGS.footer.developerUrl, "https://github.com/marufh-dev");
+  assert.equal(DEFAULT_SETTINGS.footer.developerUrl, "https://marufh-dev.vercel.app");
   assert.match(DEFAULT_SETTINGS.footer.copyrightText, /\{year\}/);
 });
 

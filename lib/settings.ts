@@ -106,7 +106,7 @@ export const DEFAULT_SETTINGS: Settings = {
     baseText: "ছোট্ট উপহার, মনে রাখার মতো হাসি। সব উপহার একদম ফ্রি, বাংলাদেশে তৈরি।",
     locationText: "ঢাকা, বাংলাদেশ",
     builtWithText: "Built with passion by", developerName: "Maruf H.",
-    developerUrl: "https://github.com/marufh-dev",
+    developerUrl: "https://marufh-dev.vercel.app",
     copyrightText: "© {year} Maruf H. · ছোট্ট হাসি",
     col1Heading: "উপহার", linkGifts: "সব উপহার", linkMine: "আমার উপহার", linkAbout: "আমাদের কথা", linkFaq: "জিজ্ঞাসা",
     col2Heading: "আরও", linkContact: "যোগাযোগ", linkPrivacy: "গোপনীয়তা", linkTerms: "শর্তাবলি", linkReport: "রিপোর্ট", linkEnglish: "English",
@@ -118,7 +118,7 @@ export const DEFAULT_SETTINGS: Settings = {
     baseText: "A little gift, a smile to remember. Every gift is free, made in Bangladesh.",
     locationText: "Dhaka, Bangladesh",
     builtWithText: "Built with passion by", developerName: "Maruf H.",
-    developerUrl: "https://github.com/marufh-dev",
+    developerUrl: "https://marufh-dev.vercel.app",
     copyrightText: "© {year} Maruf H. · Chotto Hashi",
     col1Heading: "Gifts", linkGifts: "All gifts", linkMine: "My gifts", linkAbout: "About", linkFaq: "FAQ",
     col2Heading: "More", linkContact: "Contact", linkPrivacy: "Privacy", linkTerms: "Terms", linkReport: "Report", linkEnglish: "বাংলা",
@@ -369,6 +369,10 @@ export async function getSettings(): Promise<Settings> {
       { q: "অ্যাডমিন কি আমার বার্তা পড়তে পারে?", a: "না। অ্যাডমিন প্যানেলে শুধু হিসাবের তথ্য থাকে — সংখ্যা, টেমপ্লেট, অবস্থা, তারিখ আর আংশিক ঢাকা ইমেইল। বার্তা, ছবি, ভয়েস, উত্তর আর পুরো নাম অ্যাডমিন দেখতে পারে না। শুধু প্রাপক রিপোর্ট করলে সেই উপহারের বার্তা মডারেশনে দেখা যায়, ব্যবস্থা নেওয়ার জন্য।" }];
   }
   if (settings.contactEmail.endsWith(".example")) settings.contactEmail = "";
+  // Footer credit now links to the portfolio; upgrade rows saved with the
+  // old GitHub URL so the live footer flips without an admin edit.
+  for (const f of [settings.footer, settings.footerEn])
+    if (f.developerUrl === "https://github.com/marufh-dev") f.developerUrl = "https://marufh-dev.vercel.app";
   syncDisabledTemplates(settings.disabledTemplates);
   return settings;
 }

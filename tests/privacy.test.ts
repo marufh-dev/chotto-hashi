@@ -30,8 +30,8 @@ test("privacy copy explains admin can/cannot see + report exception (BN+EN)", ()
   assert.ok(EN_PAGES.faqItems.some(i => i.q.includes("admin read")));
 });
 
-test("footer developer link is marufh-dev, contact default not .example", () => {
-  assert.equal(DEFAULT_SETTINGS.footer.developerUrl, "https://github.com/marufh-dev");
-  assert.equal(DEFAULT_SETTINGS.footerEn.developerUrl, "https://github.com/marufh-dev");
+test("footer developer link is the portfolio, contact default not .example", () => {
+  assert.equal(DEFAULT_SETTINGS.footer.developerUrl, "https://marufh-dev.vercel.app");
+  assert.equal(DEFAULT_SETTINGS.footerEn.developerUrl, "https://marufh-dev.vercel.app");
   assert.ok(!DEFAULT_SETTINGS.contactEmail.endsWith(".example"));
 });
