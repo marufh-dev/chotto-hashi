@@ -43,6 +43,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
     firstOfType = !prior.some(e => e.type === type);
   }
   if (type === "no_attempt") await updateGift(slug, { noAttempts: gift.noAttempts + 1 });
+  if (type === "opened") await updateGift(slug, { openCount: (gift.openCount ?? 0) + 1 });
   const ev = await addEvent(gift, type, payload);
   track(`event_${type}`);
   if (gift.senderUserId && NOTIFY.includes(type) && firstOfType) {

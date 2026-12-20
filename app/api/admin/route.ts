@@ -5,10 +5,11 @@ import {
   lockoutStatus, recordFailedLogin, startAdminSession, verifyPassword,
 } from "@/lib/auth";
 import { getSettings, saveSettings } from "@/lib/settings";
+import { maskEmail, maskName } from "@/lib/privacy";
 import {
   banEmail, deleteAllAdminSessions, deleteGift, deleteGiftsByUser,
   deleteUserSessions, getAnalytics, getGift, getReport, getSettingValue,
-  getUserById, listAllGifts, listEmailBans, listReports, listUsers,
+  deleteUser, getUserById, listAllGifts, listEmailBans, listEventsForSlugs, listReports, listUsers,
   setSettingValue, setTemplateDisabled, unbanEmail, updateGift, updateReport, updateUser,
 } from "@/lib/store";
 
@@ -37,38 +38,59 @@ export async function GET(req: Request) {
   const giftCount = new Map<string, number>();
   for (const gift of gifts)
     if (gift.senderUserId) giftCount.set(gift.senderUserId, (giftCount.get(gift.senderUserId) ?? 0) + 1);
-  const userEmail = new Map(users.map(u => [u.id, u.email]));
   const giftBySlug = new Map(gifts.map(gift => [gift.publicSlug, gift]));
+  const reportCount = new Map<string, number>();
+  for (const r of reports) reportCount.set(r.giftSlug, (reportCount.get(r.giftSlug) ?? 0) + 1);
+  const events = gifts.length ? await listEventsForSlugs(gifts.map(g => g.publicSlug)) : [];
+  const openedCount = new Map<string, number>();
+  let totalReplies = 0;
+  for (const e of events) {
+    if (e.type === "opened") openedCount.set(e.giftId, (openedCount.get(e.giftId) ?? 0) + 1);
+    if (e.type === "replied" || e.type === "condition") totalReplies += 1;
+  }
+  const opensOf = (g: (typeof gifts)[number]) =>
+    Math.max(g.openCount ?? 0, openedCount.get(g.publicSlug) ?? 0);
+  // PRIVACY MINIMIZATION: the admin payload carries operational data only —
+  // counts, template, status, dates, masked identifiers. No gift message,
+  // photo, voice, reply/thread text, condition text, full email or full
+  // names. Single exception: the report queue, where a recipient reported
+  // that gift, so moderation may see its content (names still masked).
   return json({
     setupNeeded,
     authed: true,
     data: {
       settings,
-      users: users.map(u => ({ ...u, giftCount: giftCount.get(u.id) ?? 0 })),
+      users: users.map(u => ({
+        id: u.id, name: maskName(u.name), email: maskEmail(u.email),
+        banned: u.banned, createdAt: u.createdAt, giftCount: giftCount.get(u.id) ?? 0,
+      })),
       gifts: gifts.slice(0, 200).map(gift => ({
         slug: gift.publicSlug, templateSlug: gift.templateSlug,
-        senderName: gift.senderName, recipientName: gift.recipientName,
-        status: gift.status, createdAt: gift.createdAt, openCount: gift.openCount,
-        senderEmail: gift.creatorEmail ?? (gift.senderUserId ? userEmail.get(gift.senderUserId) : undefined),
+        status: gift.status, createdAt: gift.createdAt, expiresAt: gift.expiresAt,
+        openCount: opensOf(gift), reportCount: reportCount.get(gift.publicSlug) ?? 0,
+        senderKind: gift.senderUserId ? "account" : "guest",
+        hasPhoto: Boolean(gift.photoDataUrl), hasVoice: Boolean(gift.voiceDataUrl),
       })),
       reports: reports.map(r => {
         const gift = giftBySlug.get(r.giftSlug);
         return {
           id: r.id, giftSlug: r.giftSlug, reason: r.reason, details: r.details,
-          status: r.status, note: r.note, createdAt: r.createdAt,
+          status: r.status, note: r.note, createdAt: r.createdAt, moderation: true,
           gift: gift ? {
-            senderName: gift.senderName, recipientName: gift.recipientName,
+            senderName: maskName(gift.senderName), recipientName: maskName(gift.recipientName),
             message: gift.message, templateSlug: gift.templateSlug, status: gift.status,
           } : null,
         };
       }),
-      emailBans,
+      emailBans: emailBans.map(maskEmail),
       stats: {
         totalGifts: gifts.length,
         totalUsers: users.length,
         totalReports: reports.length,
         openReports: reports.filter(r => r.status === "open").length,
-        totalOpens: gifts.reduce((sum, gift) => sum + gift.openCount, 0),
+        bannedUsers: users.filter(u => u.banned).length,
+        totalReplies,
+        totalOpens: gifts.reduce((sum, gift) => sum + opensOf(gift), 0),
         analytics: getAnalytics(),
       },
     },
@@ -155,6 +177,13 @@ export async function POST(req: Request) {
       await updateUser(user.id, { banned: action === "ban-user" });
       if (action === "ban-user") { await deleteUserSessions(user.id); await banEmail(user.email); }
       else await unbanEmail(user.email);
+      return json({ ok: true });
+    }
+    case "delete-user": {
+      const user = await getUserById(str("userId"));
+      if (!user) return err("not_found", 404);
+      await deleteGiftsByUser(user.id);
+      await deleteUser(user.id);
       return json({ ok: true });
     }
     case "delete-user-gifts": {

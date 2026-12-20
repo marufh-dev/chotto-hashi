@@ -69,9 +69,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             </Link>
             <nav className="main" aria-label="Main">
               <Link href={`${prefix}/gifts`}>{hdr.navGifts}</Link>
-              <Link href="/my-gifts">{hdr.navMine}</Link>
-              <Link href="/faq">{hdr.navFaq}</Link>
-              <AuthNav locale={en ? "en" : "bn"} />
+              <Link href={`${prefix}/my-gifts`}>{hdr.navMine}</Link>
+              <Link href={`${prefix}/faq`}>{hdr.navFaq}</Link>
+              {!pathname.startsWith("/admin") && <AuthNav locale={en ? "en" : "bn"} />}
               <Link className="keep" href={en ? "/" : "/en"} hrefLang={en ? "bn" : "en"}>{hdr.langLabel}</Link>
               <Link className="btn ink" href={`${prefix}/gifts`}>{hdr.ctaText}</Link>
             </nav>
@@ -104,22 +104,28 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               <nav className="footer-col" aria-label="Footer">
                 <h2>{ftr.col1Heading}</h2>
                 <Link href={`${prefix}/gifts`}>{ftr.linkGifts}</Link>
-                <Link href="/my-gifts">{ftr.linkMine}</Link>
-                <Link href="/about">{ftr.linkAbout}</Link>
-                <Link href="/faq">{ftr.linkFaq}</Link>
+                <Link href={`${prefix}/my-gifts`}>{ftr.linkMine}</Link>
+                <Link href={`${prefix}/about`}>{ftr.linkAbout}</Link>
+                <Link href={`${prefix}/faq`}>{ftr.linkFaq}</Link>
               </nav>
               <nav className="footer-col" aria-label="Legal">
                 <h2>{ftr.col2Heading}</h2>
-                <Link href="/contact">{ftr.linkContact}</Link>
-                <Link href="/privacy">{ftr.linkPrivacy}</Link>
-                <Link href="/terms">{ftr.linkTerms}</Link>
-                <Link href="/report">{ftr.linkReport}</Link>
+                <Link href={`${prefix}/contact`}>{ftr.linkContact}</Link>
+                <Link href={`${prefix}/privacy`}>{ftr.linkPrivacy}</Link>
+                <Link href={`${prefix}/terms`}>{ftr.linkTerms}</Link>
+                <Link href={`${prefix}/report`}>{ftr.linkReport}</Link>
                 <Link href={en ? "/" : "/en"} hrefLang={en ? "bn" : "en"}>{ftr.linkEnglish}</Link>
                 {(ftr.socialFacebook || settings.footer.socialFacebook) && <a href={ftr.socialFacebook || settings.footer.socialFacebook} target="_blank" rel="noopener noreferrer">Facebook</a>}
                 {(ftr.socialInstagram || settings.footer.socialInstagram) && <a href={ftr.socialInstagram || settings.footer.socialInstagram} target="_blank" rel="noopener noreferrer">Instagram</a>}
                 {(ftr.socialYoutube || settings.footer.socialYoutube) && <a href={ftr.socialYoutube || settings.footer.socialYoutube} target="_blank" rel="noopener noreferrer">YouTube</a>}
               </nav>
             </div>
+            <p className="footer-trust">
+              {en
+                ? "Your message, photo and voice note stay private — the admin cannot read them. Only a reported gift is checked, for moderation."
+                : "তোমার বার্তা, ছবি আর ভয়েস নোট প্রাইভেট — অ্যাডমিন সেগুলো পড়তে পারে না। শুধু রিপোর্ট করা উপহারই যাচাই হয়।"}
+              {" "}<Link href={`${prefix}/privacy`}>{en ? "How privacy works" : "গোপনীয়তা কীভাবে কাজ করে"}</Link>
+            </p>
             <div className="footer-base">
               <span>{ftr.baseText}</span>
               <span>{siteName} · {ftr.locationText}</span>

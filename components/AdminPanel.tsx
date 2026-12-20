@@ -3,11 +3,12 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { TEMPLATES } from "@chotto/core";
 import type { Settings } from "@/lib/settings";
+import { artFor } from "@/lib/art";
 
 /* SaaS-style admin: sidebar views, ?tab= in URL so refresh keeps place. */
 
 type Row = Record<string, unknown>;
-type AdminData = { settings: Settings; users: Row[]; gifts: Row[]; reports: Row[]; stats: Row };
+type AdminData = { settings: Settings; users: Row[]; gifts: Row[]; reports: Row[]; stats: Row; emailBans?: string[] };
 type Tab = "overview" | "content" | "templates" | "users" | "gifts" | "reports" | "theme" | "account";
 const TABS: { id: Tab; label: string }[] = [
   { id: "overview", label: "ওভারভিউ" }, { id: "content", label: "কনটেন্ট" },
@@ -22,9 +23,45 @@ const str = (r: Row, ...keys: string[]) => {
 const fmt = (v: unknown) => {
   if (v === null || v === undefined || v === "") return "";
   const d = new Date(v as string);
-  return Number.isNaN(d.getTime()) ? "" : d.toLocaleString("bn-BD", { dateStyle: "medium", timeStyle: "short" });
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleString("bn-BD-u-nu-latn", { dateStyle: "medium", timeStyle: "short" });
 };
 const templateName = (slug: string) => TEMPLATES.find(t => t.slug === slug)?.bn.name ?? slug;
+const STATUS_BN: Record<string, string> = {
+  active: "চালু", revoked: "বন্ধ", reported: "রিপোর্ট হয়েছে", expired: "মেয়াদ শেষ",
+  open: "খোলা", dismissed: "বাতিল", actioned: "ব্যবস্থা নেওয়া হয়েছে",
+};
+const statusBn = (v: string) => STATUS_BN[v] ?? v;
+function Collapsible({ title, children, open = false }: { title: string; children: React.ReactNode; open?: boolean }) {
+  return (
+    <details className="admin-collapse" open={open}>
+      <summary>{title}</summary>
+      {children}
+    </details>
+  );
+}
+function PrivacyNote() {
+  return (
+    <p className="privacy-note" role="note">
+      গোপনীয়তা: এই প্যানেলে ব্যবহারকারীর বার্তা, ছবি, ভয়েস, উত্তর, পুরো ইমেইল বা পুরো নাম আসে না —
+      শুধু হিসাবের তথ্য আর আংশিক ঢাকা পরিচয়। একমাত্র ব্যতিক্রম রিপোর্টের সারি: প্রাপক রিপোর্ট করলে
+      সেই উপহারের বার্তা মডারেশনের জন্য দেখা যায়।
+    </p>
+  );
+}
+function contrastRatio(hexA: string, hexB: string): number {
+  const lum = (hex: string) => {
+    const m = /^#([0-9a-f]{6})$/i.exec(hex.trim());
+    if (!m) return 0;
+    const n = parseInt(m[1], 16);
+    const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(v => {
+      const c = v / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+  };
+  const [hi, lo] = [lum(hexA), lum(hexB)].sort((a, b) => b - a);
+  return (hi + 0.05) / (lo + 0.05);
+}
 async function api<T = Record<string, unknown>>(url: string, body?: unknown): Promise<{ ok: boolean; data: T }> {
   try {
     const res = await fetch(url, { ...(body === undefined ? {} : {
@@ -74,6 +111,9 @@ export function AdminPanel() {
   const [userQuery, setUserQuery] = useState("");
   const [giftQuery, setGiftQuery] = useState("");
   const [giftStatus, setGiftStatus] = useState("all");
+  const [tplQuery, setTplQuery] = useState("");
+  const [confirmNext, setConfirmNext] = useState("");
+  const [showPw, setShowPw] = useState(false);
   const [error, setError] = useState("");
   const [loadError, setLoadError] = useState(false);
   const [notice, setNotice] = useState("");
@@ -91,6 +131,7 @@ export function AdminPanel() {
   const goTab = (t: Tab) => {
     setTab(t); setError(""); setNotice("");
     window.history.pushState(null, "", `/admin?tab=${t}`);
+    window.scrollTo({ top: 0, behavior: "auto" });
   };
 
   const load = useCallback(async () => {
@@ -123,7 +164,11 @@ export function AdminPanel() {
     act({ action: "settings", settings: patch }, `${label} সেভ হয়েছে — সাইটে এখনই দেখা যাবে।`, false);
 
   if (state === "loading") return (
-    <div className="wrap dash-head"><div className="skeleton" style={{ height: 300 }} aria-label="লোড হচ্ছে" /></div>
+    <div className="wrap dash-head">
+      <div className="skeleton loading-box" style={{ height: 300 }} role="status">
+        <span className="spinner" aria-hidden />অ্যাডমিন প্যানেল লোড হচ্ছে…
+      </div>
+    </div>
   );
   if (state === "setup" || state === "login") return (
     <div className="wrap dash-head">
@@ -144,9 +189,14 @@ export function AdminPanel() {
           <p className="alert">সতর্কতা: এই পাসওয়ার্ড শুধু মারুফের (Maruf) নিজের জন্য। যে আগে এই পাতায় এসে পাসওয়ার্ড সেট করবে, অ্যাডমিন তার হাতে যাবে — তাই এখনই শক্ত পাসওয়ার্ড দিয়ে সেট করে ফেলো, আর কারো সঙ্গে শেয়ার কোরো না।</p>
         </> : <h2 className="serif auth-title" style={{ fontSize: "2rem" }}>অ্যাডমিন লগিন</h2>}
         <label htmlFor="admin-password">{state === "setup" ? "নতুন অ্যাডমিন পাসওয়ার্ড" : "অ্যাডমিন পাসওয়ার্ড"}</label>
-        <input id="admin-password" type="password" autoComplete={state === "setup" ? "new-password" : "current-password"}
-          required minLength={state === "setup" ? 10 : undefined} value={password}
-          onChange={e => setPassword(e.target.value)} />
+        <span className="password-row">
+          <input id="admin-password" type={showPw ? "text" : "password"} autoComplete={state === "setup" ? "new-password" : "current-password"}
+            required minLength={state === "setup" ? 10 : undefined} value={password}
+            onChange={e => setPassword(e.target.value)} />
+          <button type="button" className="chip" aria-pressed={showPw} onClick={() => setShowPw(v => !v)}>
+            {showPw ? "লুকাও" : "দেখাও"}
+          </button>
+        </span>
         {state === "setup" && <>
           <label htmlFor="admin-password-confirm">পাসওয়ার্ডটা আবার দাও</label>
           <input id="admin-password-confirm" type="password" autoComplete="new-password" required
@@ -175,8 +225,8 @@ export function AdminPanel() {
   const statCards: [string, unknown][] = [
     ["মোট ব্যবহারকারী", stats.totalUsers ?? stats.users ?? data.users.length],
     ["মোট উপহার", stats.totalGifts ?? stats.gifts ?? data.gifts.length],
-    ["মোট খোলা হয়েছে", stats.totalOpens ?? stats.opens ?? "—"],
-    ["উত্তর এসেছে", stats.totalReplies ?? stats.replies ?? "—"],
+    ["মোট খোলা হয়েছে", stats.totalOpens ?? stats.opens ?? 0],
+    ["উত্তর এসেছে", stats.totalReplies ?? stats.replies ?? 0],
     ["খোলা রিপোর্ট", stats.openReports ?? data.reports.filter(r => str(r, "status") === "open").length],
     ["নিষিদ্ধ ব্যবহারকারী", stats.bannedUsers ?? data.users.filter(u => u.banned === true).length],
   ];
@@ -184,7 +234,7 @@ export function AdminPanel() {
     `${str(u, "name")} ${str(u, "email")}`.toLowerCase().includes(userQuery.toLowerCase()));
   const filteredGifts = data.gifts.filter(g => {
     const q = giftQuery.toLowerCase();
-    const matchQ = !q || `${str(g, "slug")} ${str(g, "senderName", "sender_name")} ${str(g, "recipientName", "recipient_name")} ${templateName(str(g, "templateSlug", "template_slug"))}`.toLowerCase().includes(q);
+    const matchQ = !q || `${str(g, "slug")} ${str(g, "status")} ${statusBn(str(g, "status"))} ${templateName(str(g, "templateSlug", "template_slug"))}`.toLowerCase().includes(q);
     const matchS = giftStatus === "all" || (str(g, "status") || "active") === giftStatus;
     return matchQ && matchS;
   });
@@ -249,6 +299,7 @@ export function AdminPanel() {
 
         {tab === "overview" && <>
           <h2 className="admin-h2">এক নজরে</h2>
+          <PrivacyNote />
           <div className="stat-grid">
             {statCards.map(([k, v]) => (
               <article key={k} className="stat"><p className="k">{k}</p><p className="v">{String(v)}</p></article>
@@ -256,14 +307,16 @@ export function AdminPanel() {
           </div>
           <h3 className="admin-h3">সাম্প্রতিক উপহার</h3>
           {data.gifts.length === 0 ? <p className="empty-note">এখনো কোনো উপহার নেই।</p> : (
-            <div className="table-scroll"><table className="swiss">
-              <thead><tr><th scope="col">লিংক</th><th scope="col">টেমপ্লেট</th><th scope="col">প্রেরক → প্রাপক</th><th scope="col">তারিখ</th></tr></thead>
+            <div className="table-scroll"><table className="swiss admin-cards">
+              <thead><tr><th scope="col">আইডি</th><th scope="col">টেমপ্লেট</th><th scope="col">অবস্থা</th><th scope="col">খুলেছে</th><th scope="col">রিপোর্ট</th><th scope="col">তারিখ</th></tr></thead>
               <tbody>{data.gifts.slice(0, 8).map(g => (
                 <tr key={str(g, "slug")}>
-                  <td className="mono"><Link href={`/g/${str(g, "slug")}`}>/g/{str(g, "slug")}</Link></td>
-                  <td>{templateName(str(g, "templateSlug", "template_slug"))}</td>
-                  <td>{str(g, "senderName", "sender_name")} → {str(g, "recipientName", "recipient_name")}</td>
-                  <td style={{ whiteSpace: "nowrap" }}>{fmt(g.createdAt ?? g.created_at)}</td>
+                  <td className="mono" data-label="আইডি">{str(g, "slug")}</td>
+                  <td data-label="টেমপ্লেট">{templateName(str(g, "templateSlug", "template_slug"))}</td>
+                  <td data-label="অবস্থা">{statusBn(str(g, "status") || "active")}</td>
+                  <td data-label="খুলেছে">{str(g, "openCount") || "0"}</td>
+                  <td data-label="রিপোর্ট">{str(g, "reportCount") || "0"}</td>
+                  <td data-label="তারিখ" style={{ whiteSpace: "nowrap" }}>{fmt(g.createdAt ?? g.created_at)}</td>
                 </tr>))}</tbody>
             </table></div>
           )}
@@ -271,8 +324,8 @@ export function AdminPanel() {
           {data.reports.length === 0 ? <p className="empty-note">কোনো রিপোর্ট নেই। ভালো খবর।</p> : (
             <ul className="admin-recent">{data.reports.slice(0, 5).map(r => (
               <li key={str(r, "id")}><strong>{str(r, "reason") || "কারণ দেওয়া হয়নি"}</strong>
-                <span className="mono"> /g/{str(r, "giftSlug", "gift_slug", "slug")}</span>
-                <span> · {str(r, "status")} · {fmt(r.createdAt ?? r.created_at)}</span></li>
+                <span className="mono"> {str(r, "giftSlug", "gift_slug", "slug")}</span>
+                <span> · {statusBn(str(r, "status"))} · {fmt(r.createdAt ?? r.created_at)}</span></li>
             ))}</ul>
           )}
         </>}
@@ -285,7 +338,7 @@ export function AdminPanel() {
               .map(([href, label]) => <a key={href} className="chip" href={href}>{label}</a>)}
           </nav>
 
-          <form id="content-footer" className="admin-form admin-anchor" onSubmit={e => { e.preventDefault(); void saveSection({ footer: s.footer, footerEn: s.footerEn }, "ফুটার"); }}>
+          <Collapsible title="ফুটার" open><form id="content-footer" className="admin-form admin-anchor" onSubmit={e => { e.preventDefault(); void saveSection({ footer: s.footer, footerEn: s.footerEn }, "ফুটার"); }}>
             <h3 className="admin-h3">ফুটার</h3>
             <div className="admin-grid-2">
               <F id="ft-built" label="Built with লেখা" value={s.footer.builtWithText} onChange={v => patchSection("footer", { builtWithText: v })} />
@@ -327,9 +380,9 @@ export function AdminPanel() {
             </div>
             <p className="admin-hint">কপিরাইটে {"{year}"} লিখলে প্রতি বছর অটো বর্তমান সাল বসবে। সোশ্যাল লিংক থিম ও সেটিংস ট্যাবে।</p>
             <button type="submit" className="btn" disabled={busy} style={{ marginTop: 16 }}>ফুটার সেভ করো</button>
-          </form>
+          </form></Collapsible>
 
-          <form id="content-header" className="admin-form admin-anchor" onSubmit={e => { e.preventDefault(); void saveSection({ header: s.header, headerEn: s.headerEn, siteName: s.siteName, siteNameEn: s.siteNameEn, tagline: s.tagline }, "হেডার"); }}>
+          <Collapsible title="হেডার ও নেভিগেশন"><form id="content-header" className="admin-form admin-anchor" onSubmit={e => { e.preventDefault(); void saveSection({ header: s.header, headerEn: s.headerEn, siteName: s.siteName, siteNameEn: s.siteNameEn, tagline: s.tagline }, "হেডার"); }}>
             <h3 className="admin-h3">হেডার ও নেভিগেশন</h3>
             <div className="admin-grid-2">
               <F id="hd-site" label="সাইটের নাম" value={s.siteName} onChange={v => patch({ siteName: v })} />
@@ -348,12 +401,12 @@ export function AdminPanel() {
               <F id="hden-lang" label="ভাষা লিংক EN পেজে (বাং)" value={s.headerEn.langLabel} onChange={v => patchSection("headerEn", { langLabel: v })} />
             </div>
             <button type="submit" className="btn" disabled={busy} style={{ marginTop: 16 }}>হেডার সেভ করো</button>
-          </form>
+          </form></Collapsible>
 
-          {homeEditor("bn", "হোমপেজ (বাংলা)")}
-          {homeEditor("en", "হোমপেজ (English)")}
+          <Collapsible title="হোমপেজ (বাংলা)">{homeEditor("bn", "হোমপেজ (বাংলা)")}</Collapsible>
+          <Collapsible title="হোমপেজ (English)">{homeEditor("en", "হোমপেজ (English)")}</Collapsible>
 
-          <form id="content-catalog" className="admin-form admin-anchor" onSubmit={e => { e.preventDefault(); void saveSection({ catalog: s.catalog }, "ক্যাটালগ"); }}>
+          <Collapsible title="ক্যাটালগ পেজ"><form id="content-catalog" className="admin-form admin-anchor" onSubmit={e => { e.preventDefault(); void saveSection({ catalog: s.catalog }, "ক্যাটালগ"); }}>
             <h3 className="admin-h3">ক্যাটালগ পেজ</h3>
             <div className="admin-grid-2">
               <F id="cat-bn-h" label="শিরোনাম (বাংলা)" value={s.catalog.bn.heading} onChange={v => patchCatalog("bn", { heading: v })} />
@@ -366,9 +419,9 @@ export function AdminPanel() {
             <TA id="cat-bn-sub" label="উপ-লেখা (বাংলা, খালি রাখলে দেখাবে না)" rows={2} value={s.catalog.bn.subtext} onChange={v => patchCatalog("bn", { subtext: v })} />
             <TA id="cat-en-sub" label="Subtext (English)" rows={2} value={s.catalog.en.subtext} onChange={v => patchCatalog("en", { subtext: v })} />
             <button type="submit" className="btn" disabled={busy} style={{ marginTop: 16 }}>ক্যাটালগ সেভ করো</button>
-          </form>
+          </form></Collapsible>
 
-          <form id="content-pages" className="admin-form admin-anchor" onSubmit={e => { e.preventDefault(); void saveSection({ pages: s.pages, contactEmail: s.contactEmail, contactPhone: s.contactPhone, contactAddress: s.contactAddress }, "পেজসমূহ"); }}>
+          <Collapsible title="পেজসমূহ"><form id="content-pages" className="admin-form admin-anchor" onSubmit={e => { e.preventDefault(); void saveSection({ pages: s.pages, contactEmail: s.contactEmail, contactPhone: s.contactPhone, contactAddress: s.contactAddress }, "পেজসমূহ"); }}>
             <h3 className="admin-h3">পেজসমূহ (আমাদের কথা / যোগাযোগ / জিজ্ঞাসা / গোপনীয়তা / শর্তাবলি)</h3>
             <div className="admin-grid-2">
               <F id="pg-about-t" label="আমাদের কথা — শিরোনাম" value={s.pages.aboutTitle} onChange={v => patchSection("pages", { aboutTitle: v })} />
@@ -383,7 +436,7 @@ export function AdminPanel() {
             <TA id="pg-contact-b" label="যোগাযোগ — লেখা" rows={3} value={s.pages.contactBody} onChange={v => patchSection("pages", { contactBody: v })} />
             <div className="admin-grid-2"><div>
               <F id="pg-contact-email" label="যোগাযোগের ইমেইল (ফুটারেও দেখাবে)" type="email" value={s.contactEmail} onChange={v => patch({ contactEmail: v })} placeholder="hello@yourdomain.com" />
-              <p className="admin-hint">এই ঘরটাই যোগাযোগ ইমেইল চালায় — .example বদলে আসল ইমেইল বসাও।</p></div>
+              <p className="admin-hint">এই ঘরটাই যোগাযোগ ইমেইল চালায়। খালি রাখলে সাইটে কোনো ইমেইল দেখাবে না।</p></div>
               <F id="pg-contact-phone" label="যোগাযোগের ফোন" value={s.contactPhone} onChange={v => patch({ contactPhone: v })} placeholder="01XXXXXXXXX" /></div>
             <TA id="pg-contact-address" label="ঠিকানা" rows={2} value={s.contactAddress} onChange={v => patch({ contactAddress: v })} />
             <h4 className="admin-h3" style={{ marginTop: 24 }}>জিজ্ঞাসা পেজ (/faq)</h4>
@@ -394,14 +447,18 @@ export function AdminPanel() {
             <h4 className="admin-h3" style={{ marginTop: 24 }}>শর্তাবলি পেজ (/terms)</h4>
             <TA id="pg-terms-b" label="শর্তাবলি — লেখা" rows={6} value={s.pages.termsBody} onChange={v => patchSection("pages", { termsBody: v })} />
             <button type="submit" className="btn" disabled={busy} style={{ marginTop: 16 }}>পেজসমূহ সেভ করো</button>
-          </form>
+          </form></Collapsible>
         </>}
 
         {tab === "templates" && <>
           <h2 className="admin-h2">টেমপ্লেট — চালু/বন্ধ, নাম ও বিবরণ</h2>
           <p className="admin-hint">নাম/বিবরণ খালি রাখলে আসলটাই থাকবে। বদলালে ক্যাটালগ, হোম আর টেমপ্লেট পেজে সঙ্গে সঙ্গে দেখা যাবে।</p>
+          <div className="admin-tools" style={{ marginTop: 16 }}>
+            <input type="search" aria-label="টেমপ্লেট খোঁজো" placeholder="নাম বা স্লাগ দিয়ে টেমপ্লেট খোঁজো…"
+              value={tplQuery} onChange={e => setTplQuery(e.target.value)} />
+          </div>
           <div className="admin-tpl-list">
-            {TEMPLATES.map(t => {
+            {TEMPLATES.filter(t => !tplQuery || `${t.bn.name} ${t.en.name} ${t.slug}`.toLowerCase().includes(tplQuery.toLowerCase())).map(t => {
               const o = s.templateOverrides[t.slug] ?? { nameBn: "", descBn: "", nameEn: "", descEn: "" };
               const disabled = s.disabledTemplates.includes(t.slug);
               const setO = (p: Partial<typeof o>) => setSettings(prev => prev ? {
@@ -411,12 +468,20 @@ export function AdminPanel() {
                 <form key={t.slug} className={disabled ? "admin-form admin-tpl off" : "admin-form admin-tpl"}
                   onSubmit={e => { e.preventDefault(); void saveSection({ templateOverrides: { [t.slug]: o } }, `“${t.bn.name}”`); }}>
                   <div className="admin-tpl-head">
-                    <span><strong className="serif">{t.bn.name}</strong> <span className="mono admin-template-slug">{t.slug}</span></span>
+                    <span className="admin-tpl-head-left">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img className="admin-tpl-thumb" src={artFor(t.slug)} alt="" loading="lazy" />
+                      <span>
+                        <strong className="serif">{t.bn.name}</strong>{" "}
+                        <span className="mono admin-template-slug">{t.slug}</span><br />
+                        <span className={`badge ${disabled ? "badge-off" : "badge-on"}`}>{disabled ? "বন্ধ (Off)" : "চালু (On)"}</span>
+                      </span>
+                    </span>
                     <button type="button" className={disabled ? "btn btn-sm" : "btn ghost btn-sm"} disabled={busy}
                       aria-pressed={!disabled}
                       onClick={() => void act({ action: "template-toggle", slug: t.slug, disabled: !disabled },
                         disabled ? `“${t.bn.name}” চালু করা হয়েছে।` : `“${t.bn.name}” বন্ধ করা হয়েছে।`, false)}>
-                      {disabled ? "চালু করো" : "বন্ধ করো"}
+                      {disabled ? "চালু করো (On)" : "বন্ধ করো (Off)"}
                     </button>
                   </div>
                   <div className="admin-grid-2">
@@ -434,28 +499,32 @@ export function AdminPanel() {
 
         {tab === "users" && <>
           <h2 className="admin-h2">ব্যবহারকারী</h2>
+          <PrivacyNote />
           <div className="admin-tools">
-            <input type="search" aria-label="ব্যবহারকারী খোঁজো" placeholder="নাম বা ইমেইল দিয়ে খোঁজো…"
+            <input type="search" aria-label="ব্যবহারকারী খোঁজো" placeholder="ঢাকা নাম বা ঢাকা ইমেইল দিয়ে খোঁজো…"
               value={userQuery} onChange={e => setUserQuery(e.target.value)} />
           </div>
           {filteredUsers.length === 0 ? <p className="empty-note">কোনো ব্যবহারকারী পাওয়া যায়নি।</p> : (
-            <div className="table-scroll"><table className="swiss">
-              <thead><tr><th scope="col">নাম</th><th scope="col">ইমেইল</th><th scope="col">উপহার</th><th scope="col">অবস্থা</th><th scope="col">কাজ</th></tr></thead>
+            <div className="table-scroll"><table className="swiss admin-cards">
+              <thead><tr><th scope="col">নাম (ঢাকা)</th><th scope="col">ইমেইল (ঢাকা)</th><th scope="col">উপহার</th><th scope="col">যোগ দিয়েছে</th><th scope="col">অবস্থা</th><th scope="col">কাজ</th></tr></thead>
               <tbody>{filteredUsers.map(u => {
                 const id = str(u, "id", "userId");
                 const banned = u.banned === true || u.disabled === true || str(u, "status") === "banned";
                 return (
                   <tr key={id}>
-                    <td><strong>{str(u, "name") || "—"}</strong></td>
-                    <td className="mono">{str(u, "email")}</td>
-                    <td>{str(u, "giftCount", "gifts", "sentCount") || "—"}</td>
-                    <td><span className={`badge ${banned ? "badge-verm" : "badge-cobalt"}`}>{banned ? "নিষিদ্ধ" : "সক্রিয়"}</span></td>
-                    <td><span className="admin-row-actions">
+                    <td data-label="নাম (ঢাকা)"><strong>{str(u, "name") || "—"}</strong></td>
+                    <td className="mono" data-label="ইমেইল (ঢাকা)">{str(u, "email")}</td>
+                    <td data-label="উপহার">{str(u, "giftCount", "gifts", "sentCount") || "0"}</td>
+                    <td data-label="যোগ দিয়েছে" style={{ whiteSpace: "nowrap" }}>{fmt(u.createdAt ?? u.created_at)}</td>
+                    <td data-label="অবস্থা"><span className={`badge ${banned ? "badge-verm" : "badge-cobalt"}`}>{banned ? "নিষিদ্ধ" : "সক্রিয়"}</span></td>
+                    <td data-label="কাজ"><span className="admin-row-actions">
                       {banned
                         ? <button type="button" className="chip" disabled={busy} onClick={() => void act({ action: "unban-user", userId: id }, "নিষেধাজ্ঞা তোলা হয়েছে।")}>নিষেধাজ্ঞা তোলো</button>
-                        : <button type="button" className="chip" disabled={busy} onClick={() => { if (window.confirm("এই ব্যবহারকারীকে নিষিদ্ধ করবে?")) void act({ action: "ban-user", userId: id }, "ব্যবহারকারী নিষিদ্ধ করা হয়েছে।"); }}>নিষিদ্ধ করো</button>}
-                      <button type="button" className="chip" disabled={busy}
+                        : <button type="button" className="chip danger" disabled={busy} onClick={() => { if (window.confirm("এই ব্যবহারকারীকে নিষিদ্ধ করবে?")) void act({ action: "ban-user", userId: id }, "ব্যবহারকারী নিষিদ্ধ করা হয়েছে।"); }}>নিষিদ্ধ করো</button>}
+                      <button type="button" className="chip danger" disabled={busy}
                         onClick={() => { if (window.confirm("এই ব্যবহারকারীর সব উপহার মুছে ফেলবে? ফেরত আনা যাবে না।")) void act({ action: "delete-user-gifts", userId: id }, "উপহারগুলো মুছে ফেলা হয়েছে।"); }}>সব উপহার মুছো</button>
+                      <button type="button" className="chip danger" disabled={busy}
+                        onClick={() => { if (window.confirm("অ্যাকাউন্টটাই মুছে ফেলবে? উপহারসহ সব যাবে, ফেরত আনা যাবে না।")) void act({ action: "delete-user", userId: id }, "অ্যাকাউন্ট মুছে ফেলা হয়েছে।"); }}>অ্যাকাউন্ট মুছো</button>
                     </span></td>
                   </tr>
                 );
@@ -464,10 +533,18 @@ export function AdminPanel() {
           )}
         </>}
 
+        {tab === "users" && (data.emailBans?.length ?? 0) > 0 && (
+          <>
+            <h3 className="admin-h3">নিষিদ্ধ ইমেইল (ঢাকা)</h3>
+            <ul className="admin-recent">{data.emailBans!.map(e => <li key={e} className="mono">{e}</li>)}</ul>
+          </>
+        )}
+
         {tab === "gifts" && <>
           <h2 className="admin-h2">উপহার</h2>
+          <PrivacyNote />
           <div className="admin-tools">
-            <input type="search" aria-label="উপহার খোঁজো" placeholder="লিংক, নাম বা টেমপ্লেট দিয়ে খোঁজো…"
+            <input type="search" aria-label="উপহার খোঁজো" placeholder="আইডি, টেমপ্লেট বা অবস্থা দিয়ে খোঁজো…"
               value={giftQuery} onChange={e => setGiftQuery(e.target.value)} />
             <select aria-label="অবস্থা অনুযায়ী" value={giftStatus} onChange={e => setGiftStatus(e.target.value)}>
               <option value="all">সব অবস্থা</option><option value="active">চালু</option>
@@ -475,21 +552,23 @@ export function AdminPanel() {
             </select>
           </div>
           {filteredGifts.length === 0 ? <p className="empty-note">কোনো উপহার পাওয়া যায়নি।</p> : (
-            <div className="table-scroll"><table className="swiss">
-              <thead><tr><th scope="col">লিংক</th><th scope="col">টেমপ্লেট</th><th scope="col">প্রেরক → প্রাপক</th><th scope="col">অবস্থা</th><th scope="col">খুলেছে</th><th scope="col">তারিখ</th><th scope="col">কাজ</th></tr></thead>
+            <div className="table-scroll"><table className="swiss admin-cards">
+              <thead><tr><th scope="col">আইডি</th><th scope="col">টেমপ্লেট</th><th scope="col">প্রেরক</th><th scope="col">অবস্থা</th><th scope="col">খুলেছে</th><th scope="col">রিপোর্ট</th><th scope="col">মিডিয়া</th><th scope="col">তারিখ</th><th scope="col">কাজ</th></tr></thead>
               <tbody>{filteredGifts.map(g => {
                 const slug = str(g, "slug", "publicSlug", "public_slug");
                 return (
                   <tr key={slug}>
-                    <td className="mono"><Link href={`/g/${slug}`} style={{ color: "var(--cobalt)", fontWeight: 700 }}>/g/{slug}</Link></td>
-                    <td>{templateName(str(g, "templateSlug", "template_slug"))}</td>
-                    <td>{str(g, "senderName", "sender_name")} → {str(g, "recipientName", "recipient_name")}</td>
-                    <td><span className="badge badge-cobalt">{str(g, "status") || "active"}</span></td>
-                    <td>{str(g, "openCount", "open_count") || "0"}</td>
-                    <td style={{ whiteSpace: "nowrap" }}>{fmt(g.createdAt ?? g.created_at)}</td>
-                    <td><span className="admin-row-actions">
-                      <button type="button" className="chip" disabled={busy} onClick={() => void act({ action: "gift-revoke", slug }, "উপহারের লিংক বন্ধ করা হয়েছে।")}>লিংক বন্ধ</button>
-                      <button type="button" className="chip" disabled={busy}
+                    <td className="mono" data-label="আইডি">{slug}</td>
+                    <td data-label="টেমপ্লেট">{templateName(str(g, "templateSlug", "template_slug"))}</td>
+                    <td data-label="প্রেরক">{str(g, "senderKind") === "account" ? "অ্যাকাউন্ট" : "অতিথি"}</td>
+                    <td data-label="অবস্থা"><span className="badge badge-cobalt">{statusBn(str(g, "status") || "active")}</span></td>
+                    <td data-label="খুলেছে">{str(g, "openCount", "open_count") || "0"}</td>
+                    <td data-label="রিপোর্ট">{str(g, "reportCount") || "0"}</td>
+                    <td data-label="মিডিয়া">{[g.hasPhoto ? "ছবি" : "", g.hasVoice ? "ভয়েস" : ""].filter(Boolean).join(" + ") || "—"}</td>
+                    <td data-label="তারিখ" style={{ whiteSpace: "nowrap" }}>{fmt(g.createdAt ?? g.created_at)}</td>
+                    <td data-label="কাজ"><span className="admin-row-actions">
+                      <button type="button" className="chip danger" disabled={busy} onClick={() => void act({ action: "gift-revoke", slug }, "উপহারের লিংক বন্ধ করা হয়েছে।")}>লিংক বন্ধ</button>
+                      <button type="button" className="chip danger" disabled={busy}
                         onClick={() => { if (window.confirm("উপহারটা পুরোপুরি মুছে ফেলবে?")) void act({ action: "gift-delete", slug }, "উপহার মুছে ফেলা হয়েছে।"); }}>মুছো</button>
                     </span></td>
                   </tr>
@@ -501,6 +580,10 @@ export function AdminPanel() {
 
         {tab === "reports" && <>
           <h2 className="admin-h2">রিপোর্টের সারি</h2>
+          <p className="privacy-note" role="note">
+            মডারেশন ব্যতিক্রম: এখানে শুধু রিপোর্ট করা উপহারের বার্তা দেখা যায়, ব্যবস্থা নেওয়ার জন্য।
+            নাম ঢাকা থাকে। রিপোর্ট ছাড়া কোনো উপহারের ভেতরের লেখা অ্যাডমিন দেখতে পারে না।
+          </p>
           {data.reports.length === 0 ? <p className="empty-note">কোনো রিপোর্ট নেই। ভালো খবর।</p> : (
             <div className="report-list">{data.reports.map(r => {
               const id = str(r, "id");
@@ -513,10 +596,10 @@ export function AdminPanel() {
                 <article key={id} className="report-card">
                   <div className="gift-card-head">
                     <div>
-                      <p className="gift-card-kicker">{str(r, "status") || "রিপোর্ট"}</p>
+                      <p className="gift-card-kicker">মডারেশন · {statusBn(str(r, "status") || "open")}</p>
                       <h3 className="serif gift-card-name">{str(r, "reason") || "কারণ দেওয়া হয়নি"}</h3>
                     </div>
-                    {slug && <Link className="btn ghost btn-sm" href={`/g/${slug}`}>উপহারটা দেখো</Link>}
+                    {slug && <span className="mono">{slug}</span>}
                   </div>
                   {str(r, "details") && <p className="report-details">{str(r, "details")}</p>}
                   {(sender || recipient || message) && (
@@ -526,7 +609,7 @@ export function AdminPanel() {
                     </div>
                   )}
                   <p className="report-meta">
-                    {slug && <span className="mono">/g/{slug}</span>}
+                    {slug && <span className="mono">{slug}</span>}
                     {fmt(r.createdAt ?? r.created_at) && <span>{fmt(r.createdAt ?? r.created_at)}</span>}
                     {str(r, "note") && <span>নোট: {str(r, "note")}</span>}
                   </p>
@@ -539,8 +622,8 @@ export function AdminPanel() {
                   </div>
                   <div className="admin-row-actions" style={{ marginTop: 14 }}>
                     <button type="button" className="chip" disabled={busy} onClick={() => void act({ action: "report-dismiss", id }, "রিপোর্ট বাতিল করা হয়েছে।")}>বাতিল করো</button>
-                    <button type="button" className="chip" disabled={busy} onClick={() => void act({ action: "report-revoke", id }, "উপহারের লিংক বন্ধ করা হয়েছে।")}>লিংক বন্ধ করো</button>
-                    <button type="button" className="chip" disabled={busy}
+                    <button type="button" className="chip danger" disabled={busy} onClick={() => void act({ action: "report-revoke", id }, "উপহারের লিংক বন্ধ করা হয়েছে।")}>লিংক বন্ধ করো</button>
+                    <button type="button" className="chip danger" disabled={busy}
                       onClick={() => { if (window.confirm("প্রেরককে নিষিদ্ধ করবে?")) void act({ action: "report-ban", id }, "প্রেরক নিষিদ্ধ করা হয়েছে।"); }}>প্রেরককে নিষিদ্ধ করো</button>
                   </div>
                 </article>
@@ -551,6 +634,10 @@ export function AdminPanel() {
 
         {tab === "theme" && <>
           <h2 className="admin-h2">থিম ও সেটিংস</h2>
+          <p className="admin-hint" style={{ marginBottom: 18 }}>
+            এখানে রং, ঘোষণা, মেইনটেন্যান্স আর যোগাযোগের তথ্য। ফুটারের লেখা/লিংক বদলাতে
+            কনটেন্ট ট্যাবের ফুটার অংশ ব্যবহার করো — যোগাযোগ ইমেইল দুই জায়গাতেই একই ঘর।
+          </p>
           <form className="admin-form" onSubmit={e => {
             e.preventDefault();
             void saveSection({
@@ -562,7 +649,7 @@ export function AdminPanel() {
             <div className="admin-grid-2">
               <div>
                 <F id="th-email" label="যোগাযোগের ইমেইল (ফুটার + যোগাযোগ পেজে দেখাবে)" type="email" value={s.contactEmail} onChange={v => patch({ contactEmail: v })} placeholder="hello@yourdomain.com" />
-                <p className="admin-hint">এই ঘরটাই সাইটের যোগাযোগ ইমেইল চালায়। এখন .example ঠিকানা আছে — আসল ইমেইল বসিয়ে সেভ করলেই ফুটার আর যোগাযোগ পেজে সেটা দেখাবে।</p>
+                <p className="admin-hint">এই ঘরটাই সাইটের যোগাযোগ ইমেইল চালায়। খালি রাখলে ফুটার/যোগাযোগ পেজে কোনো ইমেইল দেখাবে না; আসল ইমেইল বসিয়ে সেভ করলেই দেখাবে।</p>
               </div>
               <F id="th-phone" label="যোগাযোগের ফোন" value={s.contactPhone} onChange={v => patch({ contactPhone: v })} placeholder="01XXXXXXXXX" />
               <F id="th-fb" label="Facebook লিংক" value={s.footer.socialFacebook} onChange={v => patchSection("footer", { socialFacebook: v })} placeholder="https://facebook.com/…" />
@@ -592,6 +679,24 @@ export function AdminPanel() {
                 onChange={e => patch({ maintenance: e.target.checked })} />
               <span>মেইনটেন্যান্স মোড — চালু থাকলে ভিজিটররা সাইটের বদলে অপেক্ষার বার্তা দেখবে (অ্যাডমিন পাতা খোলা থাকবে)</span>
             </label>
+            <h3 className="admin-h3" style={{ marginTop: 26 }}>রঙের প্রিভিউ</h3>
+            <div className="theme-preview" aria-label="রঙের প্রিভিউ">
+              <span style={{ background: s.colors.primary, color: "#fff" }}>প্রধান</span>
+              <span style={{ background: s.colors.accent, color: "#fff" }}>দ্বিতীয়</span>
+              <span style={{ background: s.colors.marigold, color: "#17130e" }}>গাঁদা</span>
+            </div>
+            <p className="admin-hint">
+              কনট্রাস্ট (সাদা লেখার বিপরীতে): প্রধান {contrastRatio(s.colors.primary, "#ffffff").toFixed(1)}:1 ·
+              দ্বিতীয় {contrastRatio(s.colors.accent, "#ffffff").toFixed(1)}:1
+              {(contrastRatio(s.colors.primary, "#ffffff") < 4.5 || contrastRatio(s.colors.accent, "#ffffff") < 4.5)
+                ? " — সতর্কতা: 4.5:1-এর কম হলে ছোট লেখা পড়তে কষ্ট হবে।" : " — ঠিক আছে (4.5:1 বা বেশি)।"}
+            </p>
+            <p style={{ marginTop: 14 }}>
+              <button type="button" className="btn ghost" disabled={busy}
+                onClick={() => patch({ colors: { primary: "#e23a1e", accent: "#1d3fae", marigold: "#f2a007" } })}>
+                আসল রঙে ফিরে যাও
+              </button>
+            </p>
             <button type="submit" className="btn" disabled={busy} style={{ marginTop: 20 }}>সেভ করো</button>
           </form>
         </>}
@@ -600,16 +705,38 @@ export function AdminPanel() {
           <h2 className="admin-h2">অ্যাকাউন্ট</h2>
           <form className="admin-form admin-password-form" onSubmit={async e => {
             e.preventDefault();
+            if (next !== confirmNext) { setError("দুইবার দেওয়া নতুন পাসওয়ার্ড মিলছে না।"); return; }
             const ok = await act({ action: "change-password", current, next }, "পাসওয়ার্ড বদলানো হয়েছে।", false);
-            if (ok) { setCurrent(""); setNext(""); }
+            if (ok) { setCurrent(""); setNext(""); setConfirmNext(""); }
           }}>
             <h3 className="admin-h3">অ্যাডমিন পাসওয়ার্ড বদলাও</h3>
             <label htmlFor="admin-current-password">বর্তমান পাসওয়ার্ড</label>
-            <input id="admin-current-password" type="password" autoComplete="current-password" required
-              value={current} onChange={e => setCurrent(e.target.value)} />
+            <span className="password-row">
+              <input id="admin-current-password" type={showPw ? "text" : "password"} autoComplete="current-password" required
+                value={current} onChange={e => setCurrent(e.target.value)} />
+              <button type="button" className="chip" aria-pressed={showPw} onClick={() => setShowPw(v => !v)}>
+                {showPw ? "লুকাও" : "দেখাও"}
+              </button>
+            </span>
             <label htmlFor="admin-next-password">নতুন পাসওয়ার্ড</label>
-            <input id="admin-next-password" type="password" autoComplete="new-password" required minLength={10}
+            <input id="admin-next-password" type={showPw ? "text" : "password"} autoComplete="new-password" required minLength={10}
               value={next} onChange={e => setNext(e.target.value)} />
+            {next && (() => {
+              const score = Math.min(4,
+                (next.length >= 10 ? 1 : 0) + (next.length >= 14 ? 1 : 0) +
+                (/[A-Z]/.test(next) && /[a-z]/.test(next) ? 1 : 0) +
+                (/\d/.test(next) && /[^A-Za-z0-9]/.test(next) ? 1 : 0));
+              return (<>
+                <div className={`strength${score >= 3 ? " good" : ""}`} aria-hidden>
+                  <i style={{ width: `${(score + 1) * 20}%` }} />
+                </div>
+                <p className="admin-hint">শক্তি: {["খুব দুর্বল", "দুর্বল", "মোটামুটি", "ভালো", "শক্তিশালী"][score]} — কমপক্ষে ১০ অক্ষর, বড়-ছোট হাতের অক্ষর, সংখ্যা আর চিহ্ন মেশাও।</p>
+              </>);
+            })()}
+            <label htmlFor="admin-confirm-password">নতুন পাসওয়ার্ড আবার দাও</label>
+            <input id="admin-confirm-password" type={showPw ? "text" : "password"} autoComplete="new-password" required minLength={10}
+              value={confirmNext} onChange={e => setConfirmNext(e.target.value)} />
+            {confirmNext && confirmNext !== next && <p role="alert" className="alert">দুইবার দেওয়া পাসওয়ার্ড মিলছে না।</p>}
             <button type="submit" className="btn ink" disabled={busy} style={{ marginTop: 20 }}>পাসওয়ার্ড বদলাও</button>
           </form>
         </>}

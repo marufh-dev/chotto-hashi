@@ -7,7 +7,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ token: 
   const events = await listEvents(gift.publicSlug);
   const { creatorEmail, creatorMobile, photoDataUrl, voiceDataUrl, ...safe } = gift;
   void creatorEmail; void creatorMobile; void photoDataUrl; void voiceDataUrl;
-  return json({ gift: safe, events });
+  const derivedOpens = events.filter(e => e.type === "opened").length;
+  return json({ gift: { ...safe, openCount: Math.max(safe.openCount ?? 0, derivedOpens) }, events });
 }
 export async function POST(req: Request, { params }: { params: Promise<{ token: string }> }) {
   const blocked = guard(req, "manage", 30); if (blocked) return blocked;

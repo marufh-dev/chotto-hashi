@@ -3,11 +3,16 @@ import assert from "node:assert/strict";
 import { detectKind, planTts, banglishToBangla } from "../lib/banglish";
 import { validateGiftInput } from "../packages/core/src/index";
 
-test("banglish sample: special + please loanwords", () => {
+test("banglish: english words stay english, own segment", () => {
   const p = planTts("tumi amar jonno onek special, rag kore theko na please");
   assert.equal(p.kind, "banglish");
   assert.equal(p.locale, "bn");
-  assert.equal(p.ttsText, "তুমি আমার জন্য অনেক স্পেশাল, রাগ করে থেকো না প্লিজ");
+  // English inside Banglish is NOT turned into Bangla script.
+  assert.ok(p.ttsText.includes("special"), p.ttsText);
+  assert.ok(p.ttsText.includes("please"), p.ttsText);
+  assert.ok(!p.ttsText.includes("স্পেশাল"), p.ttsText);
+  assert.ok(p.segments.some(x => x.locale === "en" && x.text.includes("special")), JSON.stringify(p.segments));
+  assert.ok(p.segments.some(x => x.locale === "bn" && x.text.includes("তুমি")), JSON.stringify(p.segments));
 });
 
 test("banglish sample: birthday greeting", () => {
@@ -16,10 +21,11 @@ test("banglish sample: birthday greeting", () => {
   assert.equal(p.ttsText, "শুভ জন্মদিন বন্ধু, অনেক ভালোবাসা");
 });
 
-test("banglish sample: miss kori", () => {
+test("banglish sample: miss kori (miss stays english)", () => {
   const p = planTts("ami tomake khub miss kori");
   assert.equal(p.kind, "banglish");
-  assert.equal(p.ttsText, "আমি তোমাকে খুব মিস করি");
+  assert.ok(p.ttsText.includes("miss"), p.ttsText);
+  assert.ok(p.ttsText.includes("আমি তোমাকে খুব"), p.ttsText);
 });
 
 test("mixed: english greeting segment + banglish segment", () => {

@@ -199,8 +199,8 @@ export const TEMPLATE_FIELDS: Record<string, TemplateFieldDef[]> = {
   ],
   "birthday-countdown": [
     { key: "countdownAt", kind: "datetime",
-      bn: { label: "কেক কাটার মুহূর্ত", hint: "খালি রাখলে ৫ থেকে গুনে কেক আসবে; সময় দিলে ওই মুহূর্ত পর্যন্ত কাউন্টডাউন চলবে" },
-      en: { label: "Cake moment", hint: "Leave empty for a quick 5-count; set a time for a live countdown to that moment" } },
+      bn: { label: "কেকের কাউন্টডাউন — কেক কাটার মুহূর্ত (উপহারের ভেতরে)", hint: "এটা লিংক আনলক নয়, উপহার খোলার পর কেকের দৃশ্যের কাউন্টডাউন। খালি রাখলে ৫ থেকে গুনে কেক আসবে; সময় দিলে ওই মুহূর্ত পর্যন্ত কাউন্টডাউন চলবে" },
+      en: { label: "Cake countdown moment (inside the gift)", hint: "Not the link unlock — this is the cake scene countdown after opening. Leave empty for a quick 5-count; set a time for a live countdown" } },
     { key: "age", kind: "number", min: 1, max: 120,
       bn: { label: "কত বছর পূর্ণ হচ্ছে", ph: "21" }, en: { label: "Age they are turning", ph: "21" },
       def: { bn: "21", en: "21" } },

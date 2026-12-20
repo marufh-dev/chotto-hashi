@@ -103,10 +103,10 @@ const num = (v: string | undefined, fallback: number, lo: number, hi: number) =>
   const n = Number(v); return Number.isFinite(n) && v?.trim() ? Math.max(lo, Math.min(hi, Math.round(n))) : fallback;
 };
 
-export default function Recipient({ gift, preview = false, initialScene = 0 }: {
-  gift: Gift; preview?: boolean; initialScene?: number;
+export default function Recipient({ gift, preview = false, initialScene = 0, localeOverride }: {
+  gift: Gift; preview?: boolean; initialScene?: number; localeOverride?: Locale;
 }) {
-  const locale: Locale = gift.locale;
+  const locale: Locale = localeOverride ?? gift.locale;
   const t = L[locale];
   const tpl = templateBySlug(gift.templateSlug);
   const cfg = gift.config ?? {};
@@ -116,6 +116,7 @@ export default function Recipient({ gift, preview = false, initialScene = 0 }: {
   const [reply, setReply] = useState("");
   const [chip, setChip] = useState("");
   const [sent, setSent] = useState("");
+  const [reported, setReported] = useState(false);
   const [sendingReply, setSendingReply] = useState(false);
   const [noPos, setNoPos] = useState({ x: 0, y: 0 });
   const [attempts, setAttempts] = useState(0);
@@ -400,6 +401,20 @@ export default function Recipient({ gift, preview = false, initialScene = 0 }: {
         <span className="story-sender-text"><span className="story-sender-name">{gift.senderName}</span><span className="story-sender-sub">{senderSub}</span></span>
       </div>
       <div className="story-logo" aria-hidden>{locale === "bn" ? <>ছোট্ট <b>হাসি</b></> : <>Chotto <b>Hashi</b></>}</div>
+      {!preview && (
+        <button type="button" className="story-report-top" data-no-nav disabled={reported}
+          aria-label={t.report}
+          onClick={async e => {
+            e.stopPropagation();
+            if (reported) return;
+            const reason = window.prompt(t.reportReason);
+            if (!reason) return;
+            const res = await fetch("/api/reports", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ slug: gift.publicSlug, reason }) }).catch(() => null);
+            if (res?.ok) { setReported(true); setSent(locale === "bn" ? "রিপোর্ট পাঠানো হয়েছে, ধন্যবাদ" : "Report sent, thank you"); }
+          }}>
+          <Icon name="flag" size={15} /> {reported ? (locale === "bn" ? "রিপোর্ট হয়েছে" : "Reported") : t.report}
+        </button>
+      )}
 
       {scene === 0 && (
         <>
@@ -423,7 +438,7 @@ export default function Recipient({ gift, preview = false, initialScene = 0 }: {
             <div className="story-film" data-no-nav>
               {[{ pos: "center", cap: gift.recipientName }, { pos: "top", cap: tpl?.[locale].name ?? "" }, { pos: "bottom", cap: gift.senderName }].map((p, i) => (
                 <figure key={i} className="story-pol">
-                  <img src={gift.photoDataUrl} alt={i === 0 ? gift.recipientName : ""} loading="lazy" style={{ objectPosition: p.pos }} />
+                  <img src={gift.photoDataUrl} alt={i === 0 ? gift.recipientName : ""} loading="lazy" style={{ objectPosition: p.pos, background: "linear-gradient(135deg,#f7f1e3,#f2a00755)" }} />
                   <figcaption>{p.cap}</figcaption>
                 </figure>
               ))}
@@ -497,11 +512,12 @@ export default function Recipient({ gift, preview = false, initialScene = 0 }: {
             <div className="story-final-row" data-no-nav>
               <a className="btn sun" href={locale === "en" ? "/en" : "/"}>{t.back} <Icon name="gift" size={18} /></a>
               {!preview && (
-                <button type="button" className="story-report" onClick={async () => {
+                <button type="button" className="story-report" disabled={reported} onClick={async () => {
                   const reason = window.prompt(t.reportReason);
-                  if (reason) await fetch("/api/reports", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ slug: gift.publicSlug, reason }) });
-                  if (reason) setSent(t.thanks);
-                }}><Icon name="flag" size={14} /> {t.report}</button>
+                  if (!reason) return;
+                  const res = await fetch("/api/reports", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ slug: gift.publicSlug, reason }) }).catch(() => null);
+                  if (res?.ok) { setReported(true); setSent(locale === "bn" ? "রিপোর্ট পাঠানো হয়েছে, ধন্যবাদ" : "Report sent, thank you"); }
+                }}><Icon name="flag" size={14} /> {reported ? (locale === "bn" ? "রিপোর্ট হয়েছে" : "Reported") : t.report}</button>
               )}
             </div>
             {!preview && (claimed || me !== null) && (
@@ -617,7 +633,7 @@ export default function Recipient({ gift, preview = false, initialScene = 0 }: {
       const litSet = lit ?? new Set(Array.from({ length: candleCount }, (_, i) => i));
       const allOut = litSet.size === 0;
       return (<>
-        {age > 0 && <p className="story-big-num">{age} <span>{t.years}</span></p>}
+        {age > 0 && <p className="story-big-num">{age}{" "}<span>{t.years}</span></p>}
         <div className="story-cake" data-no-nav>
           <div className="story-candles">
             {Array.from({ length: candleCount }, (_, i) => (
@@ -1109,14 +1125,14 @@ const STORY_CSS = `
 .story-count{font-family:var(--font-display),serif;font-size:6rem;font-weight:900;line-height:1;color:var(--story-red);
   text-shadow:4px 4px 0 var(--ink,#17130e);margin:14px 0;animation:pop .45s cubic-bezier(.34,1.56,.64,1)}
 .story-big-num{font-family:var(--font-display),serif;font-size:3.2rem;font-weight:900;line-height:1.05;margin:8px 0;color:var(--story-blue)}
-.story-big-num span{font-size:1.2rem;color:var(--ink,#17130e)}
+.story-big-num span{font-size:1.2rem;color:var(--ink,#17130e);margin-left:.28em}
 .story-spot{display:grid;place-items:center;width:118px;height:118px;margin:6px auto 10px;border-radius:50%;
   border:2.5px dashed var(--ink,#17130e);color:var(--story-gold);opacity:.45;transition:all .5s}
 .story-spot.on{opacity:1;background:radial-gradient(circle,#fff3cf,var(--story-gold));box-shadow:0 0 0 10px rgb(242 160 7/.3),6px 6px 0 var(--ink,#17130e)}
 .story-award{font-family:var(--font-display),serif;font-weight:900;font-size:1.35rem;margin:6px 0 0;overflow-wrap:anywhere}
 .story-award-name{font-family:var(--font-display),serif;font-weight:900;font-size:clamp(1.55rem,8vw,2.1rem);line-height:1.12;margin:2px 0;color:var(--story-red);overflow-wrap:anywhere}
-.story-envelope{position:relative;width:min(300px,88%);height:196px;margin:22px auto 4px;perspective:700px}
-.story-letter-paper{position:absolute;left:6%;right:6%;top:8px;bottom:14px;background:#fff;border:2px solid var(--ink,#17130e);
+.story-envelope{position:relative;width:min(320px,92%);height:216px;margin:22px auto 4px;perspective:700px}
+.story-letter-paper{position:absolute;left:5%;right:5%;top:6px;bottom:12px;background:#fff;border:2px solid var(--ink,#17130e);
   padding:16px 14px;display:flex;flex-direction:column;text-align:center;z-index:1;transition:transform .65s cubic-bezier(.22,1,.36,1);
   overflow-y:auto;font-weight:600;white-space:pre-wrap}
 .story-letter-sign{font-family:"Caveat",cursive;font-size:21px}
@@ -1238,8 +1254,8 @@ const STORY_CSS = `
   box-shadow:3px 3px 0 var(--ink,#17130e);font-weight:800;padding:3px 12px;transform:rotate(-1.2deg);
   margin-bottom:10px;overflow-wrap:anywhere;max-width:100%}
 .story-citation{font-style:italic;font-weight:600;color:#5c554b;margin:6px auto 0;max-width:340px;overflow-wrap:anywhere}
-.story-envelope-label{margin:auto;font-family:var(--font-display),serif;font-weight:900;font-size:1.25rem;
-  color:var(--story-blue);overflow-wrap:anywhere;padding:0 8px}
+.story-envelope-label{margin:auto;font-family:var(--font-display),serif;font-weight:900;font-size:1.15rem;line-height:1.35;
+  color:var(--story-blue);overflow-wrap:anywhere;padding:10px 14px 34px;max-width:100%}
 .story-letter-inner{margin:auto;width:100%}
 .story-letter-inner p{white-space:pre-wrap;overflow-wrap:anywhere}
 .story-letter-title{font-family:var(--font-display),serif;font-weight:900;font-size:1.3rem;color:var(--story-red);margin:0 0 8px}
@@ -1258,6 +1274,11 @@ const STORY_CSS = `
 .story-jar-count{position:absolute;right:-4px;bottom:0;background:var(--story-gold);border:2px solid var(--ink,#17130e);
   font-weight:900;font-size:13px;padding:1px 8px;box-shadow:2.5px 2.5px 0 var(--ink,#17130e)}
 .story-note-card{overflow-wrap:anywhere;white-space:pre-wrap}
+.story-report-top{position:absolute;z-index:9;right:14px;top:52px;display:inline-flex;align-items:center;gap:6px;
+  min-height:44px;padding:8px 14px;background:rgb(255 253 246/.94);color:#5c554b;border:2px solid var(--ink,#17130e);
+  box-shadow:3px 3px 0 var(--ink,#17130e);font-family:var(--font-body),sans-serif;font-weight:800;font-size:13.5px;cursor:pointer}
+.story-report-top:disabled{opacity:.75;cursor:default}
+.story-bg{background:linear-gradient(160deg,#f7f1e3,#f6d9a8)}
 .story-clause{display:flex;gap:11px;align-items:flex-start;text-align:left;background:#fff;border:2px solid var(--ink,#17130e);
   padding:11px 13px;font-weight:600;box-shadow:3px 3px 0 var(--story-blue);cursor:pointer;color:var(--ink,#17130e);
   font-family:var(--font-body),sans-serif;font-size:1rem;overflow-wrap:anywhere;width:100%}

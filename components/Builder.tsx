@@ -13,7 +13,7 @@ import Recipient from "./Recipient";
 
 const L = {
   bn: { recipient: "কার জন্য", sender: "তোমার নাম", relation: "সম্পর্ক", message: "বার্তা", music: "সুর",
-    photo: "ছবি (ঐচ্ছিক)", voice: "কণ্ঠ", unlock: "কখন খুলবে (জন্মদিনের সারপ্রাইজ)", unlockHint: "নিচে টাইমজোন বেছে নাও — যেমন প্রাপক বাংলাদেশে থাকলে Asia/Dhaka রাখলেই BD রাত ১২টায় খুলবে, তুমি আমেরিকায় থাকলেও। ওই সময়ের আগে লিংক খুললে কাউন্টডাউন দেখাবে, সময় হলেই নিজে নিজে খুলে যাবে। খালি রাখলে এখনই খুলবে।", musicPreview: "শুনে দেখো", musicStop: "থামাও", musicNames: { none: "সুর নয়", piano: "রোমান্টিক পিয়ানো", strings: "শান্ত স্ট্রিংস", lofi: "নরম লো-ফাই", celebration: "উৎসবের সুর" } as Record<string,string>, expiryNames: ["৭ দিন","৩০ দিন","৯০ দিন","১ বছর"], expiry: "লিংক থাকবে", email: "ইমেইল (ঐচ্ছিক, সাড়া পেলে জানাতে)",
+    photo: "ছবি (ঐচ্ছিক)", voice: "কণ্ঠ", unlock: "লিংক কখন খুলবে — শিডিউল আনলক (ঐচ্ছিক)", unlockHint: "এটা কেকের কাউন্টডাউন নয় — এটা ঠিক করে লিংকটা কখন থেকে খোলা যাবে। নিচে টাইমজোন বেছে নাও — যেমন প্রাপক বাংলাদেশে থাকলে Asia/Dhaka রাখলেই BD রাত ১২টায় খুলবে, তুমি আমেরিকায় থাকলেও। ওই সময়ের আগে লিংক খুললে কাউন্টডাউন দেখাবে, সময় হলেই নিজে নিজে খুলে যাবে। খালি রাখলে এখনই খুলবে।", musicPreview: "শুনে দেখো", musicStop: "থামাও", musicNames: { none: "সুর নয়", piano: "রোমান্টিক পিয়ানো", strings: "শান্ত স্ট্রিংস", lofi: "নরম লো-ফাই", celebration: "উৎসবের সুর" } as Record<string,string>, expiryNames: ["৭ দিন","৩০ দিন","৯০ দিন","১ বছর"], expiry: "লিংক থাকবে", email: "ইমেইল (ঐচ্ছিক, সাড়া পেলে জানাতে)",
     create: "ফ্রি উপহার বানাও", creating: "বানানো হচ্ছে", suggest: "বার্তা সাজেশন", preview: "লাইভ প্রিভিউ — প্রাপক যেমন দেখবে",
     warn: "লিংক যার কাছে যাবে, সে-ই খুলতে পারবে। পাবলিক পোস্ট কোরো না।", share: "শেয়ার করো", copy: "লিংক কপি", copied: "কপি হয়েছে",
     manage: "ম্যানেজ লিংক (গোপন রাখো)", done: "তৈরি! এখন পাঠিয়ে দাও", err: "কিছু একটা ভুল হয়েছে, আবার চেষ্টা করো",
@@ -42,7 +42,7 @@ const L = {
     voiceHints: { record: "তুমি রেকর্ড করবে, প্রাপক তোমার গলাই শুনবে।", tts: "বার্তাটা কণ্ঠে পড়ে শোনানো হবে, সব ফোনেই চলবে।",
       both: "তোমার রেকর্ডিংও থাকবে, বার্তা পড়ে শোনানোর বাটনও।", none: "কোনো কণ্ঠ থাকবে না, শুধু লেখা আর ছবি।" } as Record<VoiceMode, string> },
   en: { recipient: "For whom", sender: "Your name", relation: "Relationship", message: "Message", music: "Music",
-    photo: "Photo (optional)", voice: "Voice", unlock: "Unlock at (birthday surprise)", unlockHint: "Pick the timezone below — e.g. keep Asia/Dhaka and it opens at BD midnight even if you are in America. Before that moment the link shows a countdown and opens by itself. Leave empty to open right away.", musicPreview: "Preview", musicStop: "Stop", musicNames: { none: "No music", piano: "Romantic piano", strings: "Calm strings", lofi: "Soft lo-fi", celebration: "Festive tune" } as Record<string,string>, expiryNames: ["7 days","30 days","90 days","1 year"], expiry: "Link lasts", email: "Email (optional, for reply alerts)",
+    photo: "Photo (optional)", voice: "Voice", unlock: "When the link unlocks — scheduled unlock (optional)", unlockHint: "This is not the cake countdown — it controls when the link itself can be opened. Pick the timezone below — e.g. keep Asia/Dhaka and it opens at BD midnight even if you are in America. Before that moment the link shows a countdown and opens by itself. Leave empty to open right away.", musicPreview: "Preview", musicStop: "Stop", musicNames: { none: "No music", piano: "Romantic piano", strings: "Calm strings", lofi: "Soft lo-fi", celebration: "Festive tune" } as Record<string,string>, expiryNames: ["7 days","30 days","90 days","1 year"], expiry: "Link lasts", email: "Email (optional, for reply alerts)",
     create: "Create free gift", creating: "Creating", suggest: "Message suggestions", preview: "Live preview — as they will see it",
     warn: "Anyone with the link can open it. Do not post it publicly.", share: "Share", copy: "Copy link", copied: "Copied",
     manage: "Manage link (keep secret)", done: "Done! Send it now", err: "Something went wrong, try again",
@@ -277,7 +277,20 @@ export default function Builder({ tpl, locale }: { tpl: TemplateDef; locale: Loc
           <button className="btn ghost" onClick={() => void navigator.share({ url: shareUrl, title: "Chotto Hashi" })}>{t.share}</button>)}
       </div>
       <p className="voice-manage-label">{t.manage}</p>
-      <p className="voice-share-url"><a href={`/manage/${result.manageToken}`}>{origin}/manage/{result.manageToken}</a></p>
+      <p className="voice-share-url"><a href={`${locale === "en" ? "/en" : ""}/manage/${result.manageToken}`}>{origin}/manage/{result.manageToken}</a></p>
+      <div className="voice-result-row" style={{ marginTop: 18 }}>
+        <button type="button" className="btn ghost" onClick={() => setResult(null)}>
+          {locale === "bn" ? "ফর্মে ফিরে যাও" : "Back to the form"}
+        </button>
+        <a className="btn ghost" href={locale === "en" ? "/en/gifts" : "/gifts"}>
+          {locale === "bn" ? "আরেকটা বানাও" : "Make another"}
+        </a>
+      </div>
+      <p className="voice-hint">
+        {locale === "bn"
+          ? "ফর্মে ফিরে বদলে আবার বানালে নতুন লিংক হবে — এই লিংকটা আগের মতোই থাকবে। বদলাতে চাইলে ম্যানেজ পেজ থেকে এটা বন্ধ করে নতুনটা পাঠাও।"
+          : "Going back and creating again makes a new link — this link stays as it is. To replace it, turn this one off from the manage page and send the new one."}
+      </p>
     </div>
   );
 
@@ -544,9 +557,9 @@ export default function Builder({ tpl, locale }: { tpl: TemplateDef; locale: Loc
             const iso = wallTimeInTzToIso(form.unlockAt, unlockTz);
             if (!iso) return null;
             const at = new Date(iso);
-            const chosen = at.toLocaleString(locale === "bn" ? "bn-BD" : "en-US", { timeZone: unlockTz, dateStyle: "full", timeStyle: "short" });
+            const chosen = at.toLocaleString(locale === "bn" ? "bn-BD-u-nu-latn" : "en-GB", { timeZone: unlockTz, dateStyle: "full", timeStyle: "short" });
             const mine = senderTz && senderTz !== unlockTz
-              ? at.toLocaleString(locale === "bn" ? "bn-BD" : "en-US", { timeZone: senderTz, dateStyle: "full", timeStyle: "short" }) : "";
+              ? at.toLocaleString(locale === "bn" ? "bn-BD-u-nu-latn" : "en-GB", { timeZone: senderTz, dateStyle: "full", timeStyle: "short" }) : "";
             return (
               <p className="voice-hint" role="status">
                 {locale === "bn"

@@ -296,6 +296,18 @@ export async function listUsers(): Promise<User[]> {
     .sort((a, b) => b.createdAt - a.createdAt);
 }
 
+export async function deleteUser(id: string): Promise<void> {
+  if (supabaseReady) {
+    await sb(`sessions?user_id=eq.${enc(id)}`, { method: "DELETE" });
+    await sb(`notifications?user_id=eq.${enc(id)}`, { method: "DELETE" });
+    await sb(`users?id=eq.${enc(id)}`, { method: "DELETE" });
+    return;
+  }
+  g.__chUsers!.delete(id);
+  for (const [k, v] of g.__chSessions!) if (v.userId === id) g.__chSessions!.delete(k);
+  g.__chNotifications = g.__chNotifications!.filter(n => n.userId !== id);
+}
+
 // ---------------------------------------------------------------- sessions
 export async function createSession(userId: string, tokenHash: string, expiresAt: number) {
   if (supabaseReady) await sb("sessions", { method: "POST", body: JSON.stringify({

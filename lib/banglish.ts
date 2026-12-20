@@ -218,7 +218,9 @@ function transliterateWord(raw: string): string {
 function convertWord(word: string, sentenceStart: boolean): string {
   const lower = word.toLowerCase();
   if (DICT[lower]) return DICT[lower];
-  if (LOAN[lower]) return LOAN[lower];
+  // Real English words inside Banglish stay English — they are spoken by
+  // the English voice as their own segment, never turned into Bangla script.
+  if (LOAN[lower] || ENGLISH.has(lower)) return word;
   // Capitalized unknown word mid-sentence is probably a name: keep it as-is
   // so the sender sees it preserved (they can edit the preview).
   if (!sentenceStart && /^[A-Z]/.test(word) && word.length > 1 && !/^[A-Z]+$/.test(word)) return word;
@@ -277,6 +279,30 @@ export function detectKind(text: string): TextKind {
   return "english";
 }
 
+/** Split one Banglish sentence into Bangla-script runs and English runs. */
+function segmentBanglishSentence(text: string): TtsSegment[] {
+  const tokens = text.match(/[A-Za-z][A-Za-z']*|[^A-Za-z]+/g) ?? [text];
+  const segments: TtsSegment[] = [];
+  let buf = "";
+  let bufLocale: "bn" | "en" | null = null;
+  const flush = () => {
+    if (buf.trim() && bufLocale) segments.push({ text: buf.trim(), locale: bufLocale });
+    buf = ""; bufLocale = null;
+  };
+  for (const tok of tokens) {
+    const isWord = /^[A-Za-z]/.test(tok);
+    const lower = tok.toLowerCase();
+    const isEnglish = isWord && !DICT[lower] && (Boolean(LOAN[lower]) || ENGLISH.has(lower));
+    const loc: "bn" | "en" = isEnglish ? "en" : "bn";
+    if (bufLocale && loc !== bufLocale && isWord) flush();
+    bufLocale = bufLocale ?? loc;
+    if (loc !== bufLocale && !isWord) { buf += tok; continue; }
+    buf += isEnglish ? tok : isWord ? convertWord(tok, false) : tok;
+  }
+  flush();
+  return segments.length ? segments : [{ text: banglishToBangla(text), locale: "bn" }];
+}
+
 /** Split mixed text into sentence-ish segments, each with its own voice. */
 function segmentMixed(text: string): TtsSegment[] {
   const parts = text.match(/[^।.!?\n]+[।.!?]?/g)?.map(s => s.trim()).filter(Boolean) ?? [text];
@@ -286,9 +312,7 @@ function segmentMixed(text: string): TtsSegment[] {
     if (kind === "english") segments.push({ text: part, locale: "en" });
     else if (kind === "bangla") segments.push({ text: part, locale: "bn" });
     else if (kind === "banglish" || kind === "mixed") {
-      // Within a mixed sentence, convert Banglish words; a leading English
-      // greeting clause ("Happy birthday!") is already its own segment.
-      segments.push({ text: banglishToBangla(part), locale: "bn" });
+      segments.push(...segmentBanglishSentence(part));
     }
   }
   // Merge neighbours with the same locale.
@@ -317,8 +341,9 @@ export function planTts(message: string, storedTtsText?: string): TtsPlan {
     return { kind, ttsText: source, locale: "en", segments: [{ text: source, locale: "en" }], changed: false };
   }
   if (kind === "banglish") {
-    const converted = banglishToBangla(source);
-    return { kind, ttsText: converted, locale: "bn", segments: [{ text: converted, locale: "bn" }], changed: converted !== source };
+    const segments = segmentBanglishSentence(source);
+    const converted = segments.map(x => x.text).join(" ");
+    return { kind, ttsText: converted, locale: "bn", segments, changed: converted !== source };
   }
   const segments = segmentMixed(source);
   const ttsText = segments.map(s => s.text).join(" ");

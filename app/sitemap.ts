@@ -17,6 +17,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { path: "/report", priority: 0.4 },
     { path: "/privacy", priority: 0.4 },
     { path: "/terms", priority: 0.4 },
+    { path: "/en/faq", priority: 0.5 },
+    { path: "/en/about", priority: 0.5 },
+    { path: "/en/contact", priority: 0.4 },
+    { path: "/en/report", priority: 0.3 },
+    { path: "/en/privacy", priority: 0.3 },
+    { path: "/en/terms", priority: 0.3 },
     ...TEMPLATES.flatMap(t => [
       { path: `/gifts/${t.slug}`, priority: 0.8 },
       { path: `/en/gifts/${t.slug}`, priority: 0.7 },

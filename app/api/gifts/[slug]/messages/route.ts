@@ -1,6 +1,6 @@
 import type { Gift } from "@chotto/core";
 import {
-  createMessage, createNotification, getGift, giftByManageToken, listMessages,
+  createMessage, createNotification, getGift, giftByManageToken, listEvents, listMessages,
   type Message,
 } from "@/lib/store";
 import { err, guard, json } from "@/lib/api";
@@ -29,6 +29,22 @@ async function resolveParty(req: Request, gift: Gift): Promise<Party | "unauthor
   return "forbidden";
 }
 
+// The recipient's first reply / chosen condition lives in gift_events, not
+// the messages table — surface it as the opening thread message (deduped).
+async function withOriginalReply(slug: string, messages: Message[]): Promise<Message[]> {
+  const events = await listEvents(slug);
+  const opening: Message[] = [];
+  for (const e of events) {
+    const body = e.type === "replied" ? e.payload.text
+      : e.type === "condition" ? e.payload.condition : "";
+    if (!body) continue;
+    if (messages.some(m => m.role === "recipient" && m.body === body)) continue;
+    opening.push({ id: `event-${e.id}`, giftSlug: slug, role: "recipient",
+      body, authorUserId: null, createdAt: e.createdAt });
+  }
+  return [...opening, ...messages].sort((a, b) => a.createdAt - b.createdAt);
+}
+
 function shape(messages: Message[], party: Party) {
   return messages.map(m => ({
     id: m.id, role: m.role, body: m.body, createdAt: m.createdAt,
@@ -45,7 +61,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ slug: st
   const party = await resolveParty(req, gift);
   if (party === "unauthorized") return err("unauthorized", 401);
   if (party === "forbidden") return err("forbidden", 403);
-  return json({ messages: shape(await listMessages(slug), party) });
+  return json({ messages: shape(await withOriginalReply(slug, await listMessages(slug)), party) });
 }
 
 export async function POST(req: Request, { params }: { params: Promise<{ slug: string }> }) {
@@ -68,7 +84,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
     const from = party.role === "sender" ? gift.senderName : gift.recipientName;
     await createNotification(otherId, "message", `${from} তোমাকে মেসেজ পাঠিয়েছে`, slug);
   }
-  const messages = shape(await listMessages(slug), party);
+  const messages = shape(await withOriginalReply(slug, await listMessages(slug)), party);
   return json({
     ok: true,
     message: { id: msg.id, role: msg.role, body: msg.body, createdAt: msg.createdAt, mine: true },

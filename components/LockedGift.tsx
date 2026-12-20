@@ -6,7 +6,8 @@ import { useEffect, useState } from "react";
  *  timezone was converted to UTC at creation); display converts it to
  *  the RECIPIENT's own timezone first, Dhaka second if different, and
  *  shows the sender's timezone when stored. */
-export default function LockedGift({ recipientName, unlockAt, unlockTz }: { recipientName: string; unlockAt: string; unlockTz?: string }) {
+export default function LockedGift({ recipientName, unlockAt, unlockTz, locale = "bn" }: { recipientName: string; unlockAt: string; unlockTz?: string; locale?: "bn" | "en" }) {
+  const en = locale === "en";
   const target = Date.parse(unlockAt);
   const [remain, setRemain] = useState(() => Math.max(0, target - Date.now()));
   const [localTz, setLocalTz] = useState("");
@@ -24,13 +25,13 @@ export default function LockedGift({ recipientName, unlockAt, unlockTz }: { reci
   const totalSec = Math.floor(remain / 1000);
   const d = Math.floor(totalSec / 86400), h = Math.floor(totalSec % 86400 / 3600),
     m = Math.floor(totalSec % 3600 / 60), sec = totalSec % 60;
-  const bn = (n: number) => String(n).padStart(2, "0").replace(/\d/g, c => "০১২৩৪৫৬৭৮৯"[Number(c)]);
-  const fmt = (tz?: string) => new Date(target).toLocaleString("bn-BD",
+  const bn = (n: number) => String(n).padStart(2, "0"); // Latin digits, clearer
+  const fmt = (tz?: string) => new Date(target).toLocaleString(en ? "en-GB" : "bn-BD-u-nu-latn",
     { ...(tz ? { timeZone: tz } : {}), dateStyle: "full", timeStyle: "short" });
   const dhaka = fmt("Asia/Dhaka");
   const local = localTz ? fmt(localTz) : "";
   const sender = unlockTz ? fmt(unlockTz) : "";
-  const tiles: [string, string][] = [[bn(d), "দিন"], [bn(h), "ঘণ্টা"], [bn(m), "মিনিট"], [bn(sec), "সেকেন্ড"]];
+  const tiles: [string, string][] = en ? [[bn(d), "days"], [bn(h), "hrs"], [bn(m), "min"], [bn(sec), "sec"]] : [[bn(d), "দিন"], [bn(h), "ঘণ্টা"], [bn(m), "মিনিট"], [bn(sec), "সেকেন্ড"]];
   return (
     <div className="stage theme-sunrise">
       <div>
@@ -41,24 +42,24 @@ export default function LockedGift({ recipientName, unlockAt, unlockTz }: { reci
           </svg>
         </div>
         <h1 className="big-name">{recipientName}</h1>
-        <p>তোমার জন্য একটা সারপ্রাইজ অপেক্ষা করছে।</p>
+        <p>{en ? "A surprise is waiting for you." : "তোমার জন্য একটা সারপ্রাইজ অপেক্ষা করছে।"}</p>
         {unlockTz && sender ? (
           <>
-            <p>খুলবে <strong>{sender}</strong> ({unlockTz} অনুযায়ী)</p>
+            <p>{en ? "Opens" : "খুলবে"} <strong>{sender}</strong> ({unlockTz}{en ? "" : " অনুযায়ী"})</p>
             {local && localTz !== unlockTz && (
-              <p style={{ opacity: .75 }}>তোমার সময়ে: {local} ({localTz})</p>)}
+              <p style={{ opacity: .75 }}>{en ? "Your time" : "তোমার সময়ে"}: {local} ({localTz})</p>)}
             {unlockTz !== "Asia/Dhaka" && localTz !== "Asia/Dhaka" && (
-              <p style={{ opacity: .75 }}>ঢাকার সময়: {dhaka}</p>)}
+              <p style={{ opacity: .75 }}>{en ? "Dhaka time" : "ঢাকার সময়"}: {dhaka}</p>)}
           </>
         ) : local && localTz !== "Asia/Dhaka" ? (
           <>
-            <p>খুলবে <strong>{local}</strong> — তোমার সময় ({localTz}) অনুযায়ী</p>
-            <p style={{ opacity: .75 }}>ঢাকার সময়: {dhaka}</p>
+            <p>{en ? "Opens" : "খুলবে"} <strong>{local}</strong> — {en ? "your time" : "তোমার সময়"} ({localTz})</p>
+            <p style={{ opacity: .75 }}>{en ? "Dhaka time" : "ঢাকার সময়"}: {dhaka}</p>
           </>
         ) : (
-          <p>খুলবে <strong>{dhaka}</strong> (ঢাকার সময়)</p>
+          <p>{en ? "Opens" : "খুলবে"} <strong>{dhaka}</strong> ({en ? "Dhaka time" : "ঢাকার সময়"})</p>
         )}
-        <div style={{ display: "flex", gap: 8, justifyContent: "center", marginTop: 18, flexWrap: "wrap" }} role="timer" aria-label="খুলতে বাকি সময়">
+        <div style={{ display: "flex", gap: 8, justifyContent: "center", marginTop: 18, flexWrap: "wrap" }} role="timer" aria-label={en ? "Time until it opens" : "খুলতে বাকি সময়"}>
           {tiles.map(([v, label]) => (
             <div key={label} style={{ background: "#17130e", color: "#faf3e7", padding: "10px 8px", minWidth: 58, flex: "1 1 58px", maxWidth: 84, boxShadow: "5px 5px 0 #e23a1e" }}>
               <div style={{ fontFamily: "var(--font-display)", fontWeight: 900, fontSize: "1.7rem", lineHeight: 1 }}>{v}</div>
@@ -66,8 +67,8 @@ export default function LockedGift({ recipientName, unlockAt, unlockTz }: { reci
             </div>
           ))}
         </div>
-        <p style={{ marginTop: 16 }}>সময় হলেই এই পেজ নিজে নিজেই খুলে যাবে।</p>
-        <a className="btn ghost" href="/gifts">নিজে একটা ফ্রি বানাও</a>
+        <p style={{ marginTop: 16 }}>{en ? "This page opens by itself when the moment arrives." : "সময় হলেই এই পেজ নিজে নিজেই খুলে যাবে।"}</p>
+        <a className="btn ghost" href={en ? "/en/gifts" : "/gifts"}>{en ? "Make one free" : "নিজে একটা ফ্রি বানাও"}</a>
       </div>
     </div>
   );
