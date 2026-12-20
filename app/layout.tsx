@@ -1,11 +1,10 @@
 import type { Metadata, Viewport } from "next";
-import { Caveat, Hind_Siliguri, Noto_Serif_Bengali } from "next/font/google";
+import { Hind_Siliguri, Noto_Serif_Bengali } from "next/font/google";
 import Link from "next/link";
 import "./globals.css";
 
 const display = Noto_Serif_Bengali({ subsets: ["bengali", "latin"], weight: ["600", "800", "900"], variable: "--font-display", display: "swap" });
 const body = Hind_Siliguri({ subsets: ["bengali", "latin"], weight: ["400", "500", "600", "700"], variable: "--font-body", display: "swap" });
-const hand = Caveat({ subsets: ["latin"], weight: ["600", "700"], variable: "--font-hand", display: "swap" });
 const site = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 
 export const metadata: Metadata = {
@@ -22,8 +21,9 @@ export const viewport: Viewport = { themeColor: "#f7f1e3", colorScheme: "light",
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="bn" className={`${display.variable} ${body.variable} ${hand.variable}`}>
+    <html lang="bn" className={`${display.variable} ${body.variable}`}>
       <body>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&display=swap" />
         <header className="site">
           <div className="wrap header-in">
             <Link className="logo" href="/" aria-label="ছোট্ট হাসি — হোম">
