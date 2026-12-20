@@ -21,7 +21,13 @@ export default function Home({ locale, settings = DEFAULT_SETTINGS }: { locale: 
   const featured = TEMPLATES[0];
   const featuredOccasion = OCCASIONS.find(o => o.id === featured.occasion)?.[locale] ?? "";
   const indexOccasions = OCCASIONS.filter(o => o.id !== "all").slice(0, 6);
-  const marqueeRun = c.marqueeItems.map(m => `${m}  /  `).join("");
+  const marqueeItems = c.marqueeItems.filter(m => m.trim());
+  // Repeat inside each half so one half always overflows the viewport,
+  // which is what makes the -50% loop seamless at any width / item count.
+  const marqueeRepeats = marqueeItems.length
+    ? Math.min(12, Math.max(3, Math.ceil(12 / marqueeItems.length)))
+    : 0;
+  const marqueeGroup = Array.from({ length: marqueeRepeats }, () => marqueeItems).flat();
   return (
     <>
       <section className="hero">
@@ -69,9 +75,26 @@ export default function Home({ locale, settings = DEFAULT_SETTINGS }: { locale: 
         </Link>
       </section>
 
-      <div className="marquee" aria-hidden>
-        <span className="marquee-track">{marqueeRun.repeat(3)}{marqueeRun.repeat(3)}</span>
-      </div>
+      {marqueeItems.length > 0 && (
+        <div className="marquee" aria-hidden>
+          <div className="marquee-viewport">
+            <div className="marquee-track">
+              {[0, 1].map(half => (
+                <div className="marquee-group" key={half}>
+                  {marqueeGroup.map((item, i) => (
+                    <span className="marquee-item" key={`${half}-${i}`}>
+                      <span className={`marquee-text tone-${i % 4}`}>{item}</span>
+                      <svg className="marquee-sep" viewBox="0 0 12 12" width="11" height="11" focusable="false">
+                        <rect x="2.2" y="2.2" width="7.6" height="7.6" transform="rotate(45 6 6)" />
+                      </svg>
+                    </span>
+                  ))}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       <nav className="occasion-index" aria-label={locale === "bn" ? "উপলক্ষ" : "Occasions"}>
         {indexOccasions.map((o, i) => (

@@ -149,11 +149,31 @@ footer.site a:hover{color:var(--mari)}
 }
 
 /* ---------- marquee / occasion index ---------- */
-.marquee{overflow:hidden;border-bottom:2px solid var(--line);background:var(--mari);color:var(--ink);
-  font-weight:700;font-size:1.08rem;padding:10px 0;white-space:nowrap}
-.marquee-track{display:inline-block;animation:marquee 26s linear infinite}
-.marquee:hover .marquee-track,.marquee:focus-within .marquee-track{animation-play-state:paused}
+.marquee{overflow:hidden;border-block:2px solid var(--line);background:var(--mari);color:var(--ink);
+  padding:13px 0;box-shadow:inset 0 3px 0 rgb(255 253 246/.35),inset 0 -3px 0 rgb(23 19 12/.14)}
+.marquee-viewport{overflow:hidden;
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 72px,#000 calc(100% - 72px),transparent);
+  mask-image:linear-gradient(90deg,transparent,#000 72px,#000 calc(100% - 72px),transparent)}
+.marquee-track{display:flex;width:max-content;will-change:transform;
+  animation:marquee 44s linear infinite}
+.marquee:hover .marquee-track,.marquee:focus-within .marquee-track,
+.marquee:active .marquee-track{animation-play-state:paused}
+.marquee-group{display:flex;align-items:center;flex:0 0 auto}
+.marquee-item{display:inline-flex;align-items:center;gap:26px;padding-right:26px;white-space:nowrap}
+.marquee-text{font-family:var(--font-display);font-weight:800;line-height:1.25;
+  font-size:clamp(1.12rem,2.1vw,1.38rem);letter-spacing:.01em}
+.marquee-text.tone-1{color:transparent;-webkit-text-stroke:1.4px var(--ink)}
+.marquee-text.tone-2{color:var(--verm)}
+.marquee-text.tone-3{color:var(--cobalt)}
+.marquee-sep{flex:0 0 auto;fill:var(--ink);opacity:.72}
 @keyframes marquee{to{transform:translateX(-50%)}}
+@media(max-width:560px){
+  .marquee{padding:10px 0}
+  .marquee-viewport{-webkit-mask-image:linear-gradient(90deg,transparent,#000 36px,#000 calc(100% - 36px),transparent);
+    mask-image:linear-gradient(90deg,transparent,#000 36px,#000 calc(100% - 36px),transparent)}
+  .marquee-item{gap:18px;padding-right:18px}
+  .marquee-track{animation-duration:36s}
+}
 .occasion-index{display:grid;grid-template-columns:repeat(6,1fr);border-bottom:2px solid var(--ink);
   background:var(--paper)}
 .occasion-index a{padding:17px 10px;text-align:center;font-weight:700;text-decoration:none;
@@ -332,6 +352,8 @@ pre.swiss-pre{border:2px solid var(--ink);background:var(--ink);color:var(--pape
     transition-duration:.01ms!important}
   .reveal{opacity:1;transform:none;animation:none}
   .marquee-track,.hero-bg,.hero-bg-wrap,.ticket-float{animation:none}
+  .marquee-track{transform:none}
+  .marquee-group:last-child{display:none}
   .ticket-card:hover,.tcard:hover,.related-row:hover{transform:none}
 }
 .ticket-card .demo-overlay{position:absolute;inset:auto 0 0 0;z-index:2;padding:34px 18px 14px;
