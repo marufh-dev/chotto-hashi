@@ -1,5 +1,5 @@
 /* Chotto Hashi · Dhaka poster editorial · paper / ink / vermillion / cobalt / marigold · day mode only
-   Serif Bengali display + Hind Siliguri body. Legacy class/var names kept for Builder/Recipient/ui. */
+   Serif Bengali display + Noto Sans Bengali body. Legacy class/var names kept for Builder/Recipient/ui. */
 :root{
   --paper:#f7f1e3; --paper-2:#fffdf6; --card:#fffdf6;
   --ink:#17130c; --ink-soft:#463d2c; --muted:#6f6450; --line:#17130c;
@@ -10,8 +10,8 @@
   --t-mint-a:#e3e8d8; --t-mint-b:#cfdcc8; --t-mint-c:#f7f1e3;
   --t-berry-a:#f3d3c4; --t-berry-b:#e8c9d4; --t-berry-c:#f7f1e3;
   --t-sky-a:#ccd6f2; --t-sky-b:#e8dfc2; --t-sky-c:#f7f1e3;
-  --font-display:"Noto Serif Bengali","Hind Siliguri",Georgia,serif;
-  --font-body:"Hind Siliguri",system-ui,sans-serif;
+  --font-display:"Noto Serif Bengali","Noto Sans Bengali",Georgia,serif;
+  --font-body:"Noto Sans Bengali",system-ui,sans-serif;
   --radius:4px; --shadow:8px 8px 0 var(--ink); --shadow-sm:5px 5px 0 var(--ink);
   --wrap:1240px; --shade:rgb(23 19 12/.22); --dot:rgb(23 19 12/.16);
   --ease:cubic-bezier(.22,1,.36,1); --spring:cubic-bezier(.2,1.4,.3,1);

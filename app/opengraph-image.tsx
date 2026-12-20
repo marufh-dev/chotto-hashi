@@ -17,18 +17,18 @@ async function loadFont(url: string) {
 export default async function Image() {
   const [serif, sans] = await Promise.all([
     loadFont("https://cdn.jsdelivr.net/fontsource/fonts/noto-serif-bengali@latest/bengali-900-normal.woff"),
-    loadFont("https://cdn.jsdelivr.net/fontsource/fonts/hind-siliguri@latest/bengali-700-normal.woff"),
+    loadFont("https://cdn.jsdelivr.net/fontsource/fonts/noto-sans-bengali@latest/bengali-700-normal.woff"),
   ]);
   const fonts = [
     ...(serif ? [{ name: "Noto Serif Bengali", data: serif, weight: 900 as const, style: "normal" as const }] : []),
-    ...(sans ? [{ name: "Hind Siliguri", data: sans, weight: 700 as const, style: "normal" as const }] : []),
+    ...(sans ? [{ name: "Noto Sans Bengali", data: sans, weight: 700 as const, style: "normal" as const }] : []),
   ];
   const bn = Boolean(serif && sans);
   const bars = [3, 1, 2, 1, 4, 1, 1, 3, 2, 1, 1, 4, 2, 1, 3, 1, 2, 2, 1, 4];
   return new ImageResponse(
     (
       <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column",
-        background: PAPER, color: INK, fontFamily: bn ? "Hind Siliguri" : "sans-serif",
+        background: PAPER, color: INK, fontFamily: bn ? "Noto Sans Bengali" : "sans-serif",
         border: `10px solid ${INK}`, position: "relative" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center",
           padding: "34px 56px 0" }}>

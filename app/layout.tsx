@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Hind_Siliguri, Noto_Serif_Bengali } from "next/font/google";
+import { Noto_Sans_Bengali, Noto_Serif_Bengali } from "next/font/google";
 import { headers } from "next/headers";
 import Link from "next/link";
 import type { CSSProperties } from "react";
@@ -8,7 +8,7 @@ import { getSettings } from "@/lib/settings";
 import "./globals.css";
 
 const display = Noto_Serif_Bengali({ subsets: ["bengali", "latin"], weight: ["600", "800", "900"], variable: "--font-display", display: "swap" });
-const body = Hind_Siliguri({ subsets: ["bengali", "latin"], weight: ["400", "500", "600", "700"], variable: "--font-body", display: "swap" });
+const body = Noto_Sans_Bengali({ subsets: ["bengali", "latin"], weight: ["400", "500", "600", "700"], variable: "--font-body", display: "swap" });
 const site = process.env.NEXT_PUBLIC_SITE_URL ?? "https://chotto-hashi.vercel.app";
 
 export const metadata: Metadata = {
