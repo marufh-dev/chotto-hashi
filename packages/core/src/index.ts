@@ -91,7 +91,7 @@ export function validateGiftInput(raw: unknown): { ok: true; value: GiftInput } 
   const creatorMobile = clean(r.creatorMobile, 20).replace(/[^\d+]/g, "");
   const configRaw = (r.config && typeof r.config === "object") ? r.config as Record<string, unknown> : {};
   const config: Record<string, string> = {};
-  for (const k of ["condition","age","awardTitle","coupons","reasons","clauses","amount","memories","headline"]) {
+  for (const k of ["condition","age","awardTitle","coupons","reasons","clauses","amount","memories","headline","voiceMode"]) {
     const v = clean(configRaw[k], 600); if (v) config[k] = v;
   }
   return { ok: true, value: { templateSlug, locale, senderName, recipientName, relationship, message, theme, music,

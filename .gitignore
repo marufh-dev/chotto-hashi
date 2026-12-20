@@ -7,3 +7,4 @@ preview-shots/*.png
 data/
 .DS_Store
 *.tsbuildinfo
+preview-shots-v2/*.png
