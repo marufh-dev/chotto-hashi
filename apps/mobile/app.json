@@ -1,0 +1,1 @@
+{"expo":{"name":"ছোট্ট হাসি","slug":"chotto-hashi","scheme":"chottohashi","version":"1.0.0","orientation":"portrait","userInterfaceStyle":"light","ios":{"supportsTablet":true},"android":{"package":"com.chottohashi.app"},"plugins":["expo-router"]}}
