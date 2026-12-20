@@ -1,5 +1,6 @@
 import { getGift } from "@/lib/store";
 import Recipient from "@/components/Recipient";
+import LockedGift from "@/components/LockedGift";
 export const metadata = { title: "তোমার জন্য সারপ্রাইজ", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
 export default async function Page({ params }: { params: Promise<{ slug: string }> }) {
@@ -16,11 +17,7 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
   }
   if (gift.unlockAt && Date.parse(gift.unlockAt) > now) {
     return <div className="wrap" style={{ paddingTop: 50 }}>
-      <div className={`stage theme-${gift.theme}`}>
-        <div><div style={{ fontSize: 76 }} aria-hidden><svg width="76" height="76" viewBox="0 0 24 24" fill="none" stroke="#1d3fae" strokeWidth="1.6"><rect x="4" y="11" width="16" height="10"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/><circle cx="12" cy="16" r="1.6" fill="#1d3fae"/></svg></div>
-        <h1 className="big-name">{gift.recipientName}</h1>
-        <p>সারপ্রাইজটা খুলবে {new Date(gift.unlockAt).toLocaleString("bn-BD")}</p></div>
-      </div>
+      <LockedGift recipientName={gift.recipientName} unlockAt={gift.unlockAt} />
     </div>;
   }
   const { creatorEmail, creatorMobile, ...safe } = gift;

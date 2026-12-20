@@ -2,8 +2,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import type { Gift, Locale, TemplateDef, TemplateFieldDef } from "@chotto/core";
-import { MUSIC, RELATIONSHIPS, TEMPLATE_FIELDS, THEMES, defaultConfig, parseList, parsePairs, suggestionsFor } from "@chotto/core";
-import { Icon, VoicePlayer, speakServerSegments, stopSpeech, track, type VoiceMode } from "./ui";
+import { MUSIC, RELATIONSHIPS, TEMPLATE_FIELDS, defaultConfig, parseList, parsePairs, suggestionsFor } from "@chotto/core";
+import { Icon, VoicePlayer, speakServerSegments, stopSpeech, track, useMusic, type VoiceMode } from "./ui";
 import { planTts } from "../lib/banglish";
 import Image from "next/image";
 import { artFor } from "../lib/art";
@@ -11,13 +11,13 @@ import { artFor } from "../lib/art";
 const Recipient = dynamic(() => import("./Recipient"), { loading: () => <div className="skeleton" style={{ height: 560 }} /> });
 
 const L = {
-  bn: { recipient: "কার জন্য", sender: "তোমার নাম", relation: "সম্পর্ক", message: "বার্তা", theme: "থিম", music: "মিউজিক",
-    photo: "ছবি (ঐচ্ছিক)", voice: "কণ্ঠ", unlock: "কখন খুলবে", expiry: "লিংক থাকবে", email: "ইমেইল (ঐচ্ছিক, সাড়া পেলে জানাতে)",
+  bn: { recipient: "কার জন্য", sender: "তোমার নাম", relation: "সম্পর্ক", message: "বার্তা", music: "সুর",
+    photo: "ছবি (ঐচ্ছিক)", voice: "কণ্ঠ", unlock: "কখন খুলবে (জন্মদিনের সারপ্রাইজ)", unlockHint: "তোমার ফোনের সময় অনুযায়ী। ওই সময়ের আগে লিংক খুললে কাউন্টডাউন দেখাবে, সময় হলেই নিজে নিজে খুলে যাবে। খালি রাখলে এখনই খুলবে।", musicPreview: "শুনে দেখো", musicStop: "থামাও", musicNames: { none: "সুর নয়", piano: "রোমান্টিক পিয়ানো", strings: "শান্ত স্ট্রিংস", lofi: "নরম লো-ফাই", celebration: "উৎসবের সুর" } as Record<string,string>, expiryNames: ["৭ দিন","৩০ দিন","৯০ দিন","১ বছর"], expiry: "লিংক থাকবে", email: "ইমেইল (ঐচ্ছিক, সাড়া পেলে জানাতে)",
     create: "ফ্রি উপহার বানাও", creating: "বানানো হচ্ছে", suggest: "বার্তা সাজেশন", preview: "লাইভ প্রিভিউ — প্রাপক যেমন দেখবে",
     warn: "লিংক যার কাছে যাবে, সে-ই খুলতে পারবে। পাবলিক পোস্ট কোরো না।", share: "শেয়ার করো", copy: "লিংক কপি", copied: "কপি হয়েছে",
     manage: "ম্যানেজ লিংক (গোপন রাখো)", done: "তৈরি! এখন পাঠিয়ে দাও", err: "কিছু একটা ভুল হয়েছে, আবার চেষ্টা করো",
     offline: "ইন্টারনেট নেই মনে হচ্ছে। কানেকশন ঠিক করে আবার চেষ্টা করো, লেখা সব ঠিক আছে।", retry: "আবার চেষ্টা করো",
-    s1: "কার জন্য, কে পাঠাচ্ছ", s2: "মনের কথাটা লেখো", s3: "ছবি আর কণ্ঠ", s4: "রং আর সুর", s5: "পাঠানোর আগে",
+    s1: "কার জন্য, কে পাঠাচ্ছ", s2: "মনের কথাটা লেখো", s3: "ছবি আর কণ্ঠ", s4: "সুর", s5: "পাঠানোর আগে",
     tplSection: (name: string) => `${name} — নিজের মতো সাজাও`,
     record: "নিজের গলায় রেকর্ড করো", recording: "রেকর্ড হচ্ছে… থামাতে ট্যাপ করো", recorded: "রেকর্ড করা হয়েছে",
     deleteVoice: "মুছে ফেলো", ttsPreview: "বার্তাটা শুনে দেখো", ttsStop: "থামাও",
@@ -40,13 +40,13 @@ const L = {
     voiceModes: { record: "নিজের গলা", tts: "পড়ে শোনাবে", both: "দুটোই", none: "কণ্ঠ নয়" } as Record<VoiceMode, string>,
     voiceHints: { record: "তুমি রেকর্ড করবে, প্রাপক তোমার গলাই শুনবে।", tts: "বার্তাটা কণ্ঠে পড়ে শোনানো হবে, সব ফোনেই চলবে।",
       both: "তোমার রেকর্ডিংও থাকবে, বার্তা পড়ে শোনানোর বাটনও।", none: "কোনো কণ্ঠ থাকবে না, শুধু লেখা আর ছবি।" } as Record<VoiceMode, string> },
-  en: { recipient: "For whom", sender: "Your name", relation: "Relationship", message: "Message", theme: "Theme", music: "Music",
-    photo: "Photo (optional)", voice: "Voice", unlock: "Unlock at", expiry: "Link lasts", email: "Email (optional, for reply alerts)",
+  en: { recipient: "For whom", sender: "Your name", relation: "Relationship", message: "Message", music: "Music",
+    photo: "Photo (optional)", voice: "Voice", unlock: "Unlock at (birthday surprise)", unlockHint: "In your phone\u2019s timezone. Before that moment the link shows a countdown and opens by itself when the time comes. Leave empty to open right away.", musicPreview: "Preview", musicStop: "Stop", musicNames: { none: "No music", piano: "Romantic piano", strings: "Calm strings", lofi: "Soft lo-fi", celebration: "Festive tune" } as Record<string,string>, expiryNames: ["7 days","30 days","90 days","1 year"], expiry: "Link lasts", email: "Email (optional, for reply alerts)",
     create: "Create free gift", creating: "Creating", suggest: "Message suggestions", preview: "Live preview — as they will see it",
     warn: "Anyone with the link can open it. Do not post it publicly.", share: "Share", copy: "Copy link", copied: "Copied",
     manage: "Manage link (keep secret)", done: "Done! Send it now", err: "Something went wrong, try again",
     offline: "Looks like you are offline. Reconnect and retry — everything you typed is still here.", retry: "Try again",
-    s1: "Who it is for, who sends it", s2: "Write from the heart", s3: "Photo and voice", s4: "Colour and music", s5: "Before you send",
+    s1: "Who it is for, who sends it", s2: "Write from the heart", s3: "Photo and voice", s4: "Music", s5: "Before you send",
     tplSection: (name: string) => `${name} — make it yours`,
     record: "Record in your own voice", recording: "Recording… tap to stop", recorded: "Recorded",
     deleteVoice: "Delete", ttsPreview: "Hear the message read aloud", ttsStop: "Stop",
@@ -82,7 +82,7 @@ export default function Builder({ tpl, locale }: { tpl: TemplateDef; locale: Loc
   const fields = TEMPLATE_FIELDS[tpl.slug] ?? [];
   const [form, setForm] = useState({
     recipientName: "", senderName: "", relationship: "other", message: tpl[locale].demo,
-    theme: "sunrise", music: "piano", unlockAt: "", expiryDays: 365, creatorEmail: "",
+    music: "piano", unlockAt: "", expiryDays: 365, creatorEmail: "",
   });
   // Template-specific config, prefilled with this template's own defaults.
   const [config, setConfig] = useState<Record<string, string>>(() => defaultConfig(tpl.slug, locale));
@@ -105,6 +105,8 @@ export default function Builder({ tpl, locale }: { tpl: TemplateDef; locale: Loc
   const [voice, setVoice] = useState<string | undefined>();
   const [recording, setRecording] = useState(false);
   const [speaking, setSpeaking] = useState(false);
+  const [musicPreview, setMusicPreview] = useState(false);
+  useMusic(form.music, musicPreview);
   const [ttsError, setTtsError] = useState(false);
   const [ttsEdit, setTtsEdit] = useState<{ source: string; text: string } | null>(null);
   const ttsRun = useRef(0);
@@ -138,7 +140,7 @@ export default function Builder({ tpl, locale }: { tpl: TemplateDef; locale: Loc
     id: "preview", publicSlug: "preview", templateSlug: tpl.slug, locale,
     senderName: form.senderName || (locale === "bn" ? "তুমি" : "You"),
     recipientName: form.recipientName || (locale === "bn" ? "প্রিয়জন" : "Dear one"),
-    relationship: form.relationship, message: form.message, theme: form.theme, music: form.music,
+    relationship: form.relationship, message: form.message, theme: "sunrise", music: form.music,
     photoDataUrl: photo, voiceDataUrl: wantsRecord ? voice : undefined,
     expiryDays: form.expiryDays, config: fullConfig,
     status: "active", createdAt: Date.now(), expiresAt: Date.now() + 86400_000, openCount: 0, noAttempts: 0,
@@ -243,7 +245,7 @@ export default function Builder({ tpl, locale }: { tpl: TemplateDef; locale: Loc
     try {
       if (typeof navigator !== "undefined" && !navigator.onLine) throw new TypeError("offline");
       const res = await fetch("/api/gifts", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ templateSlug: tpl.slug, locale, ...form, unlockAt: form.unlockAt || undefined,
+        body: JSON.stringify({ templateSlug: tpl.slug, locale, ...form, theme: "sunrise", unlockAt: tpl.slug === "birthday-countdown" && form.unlockAt ? new Date(form.unlockAt).toISOString() : undefined,
           creatorEmail: form.creatorEmail || undefined, photoDataUrl: photo,
           voiceDataUrl: wantsRecord ? voice : undefined, config: fullConfig }) });
       const data = await res.json().catch(() => ({}));
@@ -272,7 +274,7 @@ export default function Builder({ tpl, locale }: { tpl: TemplateDef; locale: Loc
       <p className="voice-share-url">{shareUrl}</p>
       <div className="voice-result-row">
         <a className="btn" target="_blank" rel="noreferrer" href={`https://wa.me/?text=${shareText}`}>WhatsApp</a>
-        <a className="btn ghost" target="_blank" rel="noreferrer" href={`https://www.facebook.com/dialog/send?link=${encodeURIComponent(shareUrl)}&app_id=0&redirect_uri=${encodeURIComponent(origin)}`}>Messenger</a>
+        <a className="btn ghost" target="_blank" rel="noreferrer" href={`https://www.facebook.com/dialog/share?href=${encodeURIComponent(shareUrl)}`}>Messenger</a>
         <button className="btn sun" onClick={() => { void navigator.clipboard.writeText(shareUrl).then(() => setCopied(true)).catch(() => {}); track("share_click"); }}>
           {copied ? t.copied : t.copy}</button>
         {typeof navigator !== "undefined" && "share" in navigator && (
@@ -510,22 +512,27 @@ export default function Builder({ tpl, locale }: { tpl: TemplateDef; locale: Loc
         )}
 
         {section("05", t.s4)}
-        <label id="theme-label">{t.theme}</label>
-        <div className="voice-chip-row" role="group" aria-labelledby="theme-label">
-          {THEMES.map(th => <button type="button" key={th} className={`chip${form.theme === th ? " sel" : ""}`} aria-pressed={form.theme === th} onClick={() => set("theme", th)}>{th}</button>)}
-        </div>
         <label htmlFor="music"><Icon name="music" size={16} /> {t.music}</label>
-        <select id="music" value={form.music} onChange={e => set("music", e.target.value)}>
-          {MUSIC.map(m => <option key={m} value={m}>{m}</option>)}
-        </select>
+        <div className="tpl-row">
+          <select id="music" value={form.music} onChange={e => set("music", e.target.value)}>
+            {MUSIC.map(m => <option key={m} value={m}>{t.musicNames[m] ?? m}</option>)}
+          </select>
+          {form.music !== "none" && (
+            <button type="button" className="btn ghost" aria-pressed={musicPreview}
+              onClick={() => setMusicPreview(v => !v)}>
+              <Icon name={musicPreview ? "stop" : "play"} size={15} /> {musicPreview ? t.musicStop : t.musicPreview}
+            </button>)}
+        </div>
 
         {section("06", t.s5)}
-        <label htmlFor="unlock">{t.unlock}</label>
-        <input id="unlock" type="datetime-local" value={form.unlockAt} onChange={e => set("unlockAt", e.target.value)} />
+        {tpl.slug === "birthday-countdown" && (<>
+          <label htmlFor="unlock">{t.unlock}</label>
+          <input id="unlock" type="datetime-local" value={form.unlockAt} onChange={e => set("unlockAt", e.target.value)} />
+          <p className="voice-hint">{t.unlockHint}</p>
+        </>)}
         <label htmlFor="expiry">{t.expiry}</label>
         <select id="expiry" value={form.expiryDays} onChange={e => set("expiryDays", Number(e.target.value))}>
-          <option value={7}>7 days</option><option value={30}>30 days</option>
-          <option value={90}>90 days</option><option value={365}>1 year</option>
+          {[7,30,90,365].map((d,i) => <option key={d} value={d}>{t.expiryNames[i]}</option>)}
         </select>
         <label htmlFor="email">{t.email}</label>
         <input id="email" type="email" value={form.creatorEmail} onChange={e => set("creatorEmail", e.target.value)} />

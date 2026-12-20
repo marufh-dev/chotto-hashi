@@ -137,37 +137,119 @@ export function Confetti({ fire }: { fire: number }) {
   return <canvas ref={ref} aria-hidden style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none", zIndex: 9 }} />;
 }
 
-/** Generative background music. `ducked` lowers volume under voice/TTS without restarting. */
+/** Original generative music: piano + strings style synthesis.
+    Real chord progressions, melody, arpeggio and bass — no beep tones,
+    no copyrighted melodies. `ducked` lowers volume under voice/TTS. */
+type TrackDef = { bpm: number; bars: { chord: number[]; bass: number; melody: [number, number][] }[]; arp: boolean; strings: boolean };
+const mf = (midi: number) => 440 * Math.pow(2, (midi - 69) / 12);
+// Melody entries are [midiNote, beatOffsetInBar]; bars are 4 beats.
+const TRACKS: Record<string, TrackDef> = {
+  // Romantic piano: C - Am - F - G, flowing arpeggio + singing melody
+  piano: { bpm: 72, arp: true, strings: false, bars: [
+    { chord: [60, 64, 67], bass: 48, melody: [[76, 0], [74, 1.5], [72, 2.5]] },
+    { chord: [57, 60, 64], bass: 45, melody: [[69, 0], [72, 1], [76, 2], [72, 3]] },
+    { chord: [53, 57, 60], bass: 41, melody: [[77, 0], [76, 1.5], [72, 2.5]] },
+    { chord: [55, 59, 62], bass: 43, melody: [[74, 0], [71, 1], [74, 2], [79, 3]] },
+  ]},
+  // Calm strings: D - Bm - G - A, slow bowed pads + gentle top line
+  strings: { bpm: 60, arp: false, strings: true, bars: [
+    { chord: [62, 66, 69], bass: 50, melody: [[74, 0], [73, 2]] },
+    { chord: [59, 62, 66], bass: 47, melody: [[71, 0], [74, 2]] },
+    { chord: [55, 59, 62], bass: 43, melody: [[71, 0], [69, 2]] },
+    { chord: [57, 61, 64], bass: 45, melody: [[73, 0], [76, 2.5]] },
+  ]},
+  // Warm lofi: Fmaj7 - Em7 - Dm7 - Cmaj7, soft keys, lazy swing feel
+  lofi: { bpm: 66, arp: true, strings: false, bars: [
+    { chord: [53, 57, 60, 64], bass: 41, melody: [[69, 0.5], [65, 2]] },
+    { chord: [52, 55, 59, 62], bass: 40, melody: [[67, 0.5], [64, 2.5]] },
+    { chord: [50, 53, 57, 60], bass: 38, melody: [[65, 0.5], [62, 2]] },
+    { chord: [48, 52, 55, 59], bass: 36, melody: [[64, 0.5], [67, 2.5]] },
+  ]},
+  // Festive: C - G - Am - F upbeat original birthday-party feel
+  celebration: { bpm: 112, arp: true, strings: false, bars: [
+    { chord: [60, 64, 67], bass: 48, melody: [[72, 0], [76, 0.5], [79, 1], [76, 2], [72, 3]] },
+    { chord: [55, 59, 62], bass: 43, melody: [[74, 0], [71, 0.5], [74, 1], [79, 2]] },
+    { chord: [57, 60, 64], bass: 45, melody: [[76, 0], [72, 0.5], [69, 1], [72, 2], [76, 3]] },
+    { chord: [53, 57, 60], bass: 41, melody: [[77, 0], [76, 1], [72, 2], [74, 3]] },
+  ]},
+};
 export function useMusic(music: string, enabled: boolean, ducked = false) {
   const gainRef = useRef<GainNode | null>(null);
   const ctxRef = useRef<AudioContext | null>(null);
   useEffect(() => {
     const g = gainRef.current, ctx = ctxRef.current;
-    if (g && ctx) g.gain.linearRampToValueAtTime(ducked ? 0.12 : 1, ctx.currentTime + 0.35);
+    if (g && ctx) g.gain.linearRampToValueAtTime(ducked ? 0.1 : 1, ctx.currentTime + 0.35);
   }, [ducked]);
   useEffect(() => {
     if (!enabled || music === "none") return;
+    const track = TRACKS[music] ?? TRACKS.piano;
     let ctx: AudioContext | null = null; let timer: ReturnType<typeof setInterval> | undefined;
     try {
       ctx = new AudioContext(); ctxRef.current = ctx;
-      const master = ctx.createGain(); master.gain.value = ducked ? 0.12 : 1;
-      master.connect(ctx.destination); gainRef.current = master;
-      const scales: Record<string, number[]> = {
-        piano: [523.25, 587.33, 659.25, 783.99, 659.25], strings: [392, 493.88, 587.33, 493.88],
-        lofi: [349.23, 440, 523.25, 440], celebration: [523.25, 659.25, 783.99, 1046.5],
+      void ctx.resume();
+      const master = ctx.createGain(); master.gain.value = ducked ? 0.1 : 1;
+      // Gentle echo for a hall-like tail
+      const delay = ctx.createDelay(1); delay.delayTime.value = 60 / track.bpm * 0.75;
+      const fb = ctx.createGain(); fb.gain.value = 0.22;
+      const wet = ctx.createGain(); wet.gain.value = 0.16;
+      const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 2600;
+      master.connect(ctx.destination);
+      master.connect(delay); delay.connect(lp); lp.connect(fb); fb.connect(delay); lp.connect(wet); wet.connect(ctx.destination);
+      gainRef.current = master;
+      const beat = 60 / track.bpm, barLen = beat * 4;
+      const piano = (midi: number, at: number, vol: number, dur = 2.2) => {
+        if (!ctx) return;
+        for (const [mult, v] of [[1, 1], [2, 0.32], [3, 0.1]] as const) {
+          const o = ctx.createOscillator(), g = ctx.createGain();
+          o.type = mult === 1 ? "triangle" : "sine"; o.frequency.value = mf(midi) * mult;
+          g.gain.setValueAtTime(0.0001, at);
+          g.gain.exponentialRampToValueAtTime(vol * v, at + 0.015);
+          g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+          o.connect(g).connect(master); o.start(at); o.stop(at + dur + 0.05);
+        }
       };
-      const notes = scales[music] ?? scales.piano; let i = 0;
-      const play = () => {
+      const stringsPad = (midi: number, at: number, dur: number, vol: number) => {
+        if (!ctx) return;
+        const f = ctx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 1500; f.connect(master);
+        for (const det of [-5, 5]) {
+          const o = ctx.createOscillator(), g = ctx.createGain();
+          o.type = "sawtooth"; o.frequency.value = mf(midi); o.detune.value = det;
+          g.gain.setValueAtTime(0.0001, at);
+          g.gain.exponentialRampToValueAtTime(vol, at + dur * 0.35);
+          g.gain.setValueAtTime(vol, at + dur * 0.7);
+          g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+          o.connect(g).connect(f); o.start(at); o.stop(at + dur + 0.05);
+        }
+      };
+      const bass = (midi: number, at: number) => {
         if (!ctx) return;
         const o = ctx.createOscillator(), g = ctx.createGain();
-        o.type = music === "strings" ? "triangle" : "sine";
-        o.frequency.value = notes[i++ % notes.length];
-        g.gain.setValueAtTime(0.0001, ctx.currentTime);
-        g.gain.exponentialRampToValueAtTime(0.055, ctx.currentTime + .05);
-        g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 1.1);
-        o.connect(g).connect(master); o.start(); o.stop(ctx.currentTime + 1.15);
+        o.type = "sine"; o.frequency.value = mf(midi);
+        g.gain.setValueAtTime(0.0001, at);
+        g.gain.exponentialRampToValueAtTime(0.07, at + 0.03);
+        g.gain.exponentialRampToValueAtTime(0.0001, at + barLen * 0.95);
+        o.connect(g).connect(master); o.start(at); o.stop(at + barLen);
       };
-      play(); timer = setInterval(play, 1150);
+      let bar = 0; let nextAt = ctx.currentTime + 0.08;
+      const schedule = () => {
+        if (!ctx) return;
+        while (nextAt < ctx.currentTime + barLen + 0.3) {
+          const b = track.bars[bar % track.bars.length]; const at = nextAt;
+          bass(b.bass, at);
+          if (track.strings) {
+            for (const n of b.chord) stringsPad(n, at, barLen + 0.4, 0.016);
+            for (const [n, off] of b.melody) stringsPad(n, at + off * beat, beat * 2.2, 0.026);
+          } else {
+            if (track.arp) {
+              const seq = [...b.chord, b.chord[1] + 12, b.chord[2] + 12, b.chord[1] + 12, b.chord[0] + 12];
+              seq.forEach((n, i) => piano(n, at + i * beat * 0.5, 0.028, 1.8));
+            } else for (const n of b.chord) piano(n, at, 0.03, barLen);
+            for (const [n, off] of b.melody) piano(n, at + off * beat, 0.075, 2.6);
+          }
+          bar += 1; nextAt += barLen;
+        }
+      };
+      schedule(); timer = setInterval(schedule, 300);
     } catch { /* sound is optional */ }
     return () => { if (timer) clearInterval(timer); gainRef.current = null; ctxRef.current = null; void ctx?.close(); };
     // ducked intentionally excluded: handled by ramp effect above

@@ -48,3 +48,15 @@ test("invalid select config stripped, valid kept", () => {
   assert.equal(bad.ok, true);
   if (bad.ok) { assert.equal(bad.value.config.amount, "500"); assert.equal(bad.value.config.salamiFrom, undefined); }
 });
+
+import { validateGiftInput as vgi } from "../packages/core/src/index";
+test("unlock: bare datetime-local treated as Asia/Dhaka, normalized to UTC ISO", () => {
+  const r = vgi({ templateSlug: "birthday-countdown", locale: "bn", senderName: "A", recipientName: "B",
+    message: "hi", unlockAt: "2026-12-25T00:00", config: {} });
+  assert.ok(r.ok); if (r.ok) assert.equal(r.value.unlockAt, "2026-12-24T18:00:00.000Z");
+});
+test("unlock: offset ISO kept as same instant; theme forced to default", () => {
+  const r = vgi({ templateSlug: "man-bhangano", locale: "bn", senderName: "A", recipientName: "B",
+    message: "hi", theme: "berry", unlockAt: "2026-12-25T00:00:00+06:00", config: {} });
+  assert.ok(r.ok); if (r.ok) { assert.equal(r.value.unlockAt, "2026-12-24T18:00:00.000Z"); assert.equal(r.value.theme, "sunrise"); }
+});

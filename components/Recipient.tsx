@@ -358,7 +358,7 @@ export default function Recipient({ gift, preview = false, initialScene = 0 }: {
   const playHeading = useMemo(() => tpl?.[locale].name ?? "", [tpl, locale]);
 
   return (
-    <div ref={stageRef} className={`story-stage theme-${gift.theme}${preview ? " story-preview" : ""}`}
+    <div ref={stageRef} className={`story-stage theme-sunrise${preview ? " story-preview" : ""}`}
       onClick={onStageClick} onPointerMove={onPointerMove} tabIndex={0} role="region"
       aria-label={`${gift.recipientName} — ${playHeading}`}
       onKeyDown={e => { if (e.key === "ArrowRight") go(scene + 1); if (e.key === "ArrowLeft") go(scene - 1); }}>

@@ -77,7 +77,7 @@ export function validateGiftInput(raw: unknown): { ok: true; value: GiftInput } 
   const senderName = clean(r.senderName, 60);
   const message = clean(r.message, 1200);
   if (!recipientName || !senderName || !message) return { ok: false, error: "missing_fields" };
-  const theme = (THEMES as readonly string[]).includes(clean(r.theme, 20)) ? clean(r.theme, 20) : "sunrise";
+  const theme = "sunrise"; // single default colour system (per-card colour removed 2026-12-20)
   const music = (MUSIC as readonly string[]).includes(clean(r.music, 20)) ? clean(r.music, 20) : "none";
   const relationship = (RELATIONSHIPS as readonly string[]).includes(clean(r.relationship, 30)) ? clean(r.relationship, 30) : "other";
   const locale: Locale = r.locale === "en" ? "en" : "bn";
@@ -89,8 +89,17 @@ export function validateGiftInput(raw: unknown): { ok: true; value: GiftInput } 
   if (typeof r.voiceDataUrl === "string" && r.voiceDataUrl.length > 600_000) return { ok: false, error: "bad_voice" };
   const voiceDataUrl = clean(r.voiceDataUrl, 600_000);
   if (voiceDataUrl && !/^data:audio\/(webm|mp4|mpeg|ogg);base64,[A-Za-z0-9+/=]+$/.test(voiceDataUrl)) return { ok: false, error: "bad_voice" };
-  const unlockAt = clean(r.unlockAt, 40);
-  if (unlockAt && Number.isNaN(Date.parse(unlockAt))) return { ok: false, error: "bad_unlock" };
+  // Normalize unlock to an absolute instant. A bare datetime-local string
+  // ("2026-12-20T13:00") has no timezone: the old code stored it raw and the
+  // UTC server parsed it as UTC, unlocking 6h late in Dhaka. Treat bare
+  // values as Asia/Dhaka wall time; offset/Z values parse as given.
+  let unlockAt = clean(r.unlockAt, 40);
+  if (unlockAt) {
+    const bare = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(unlockAt);
+    const ms = Date.parse(bare ? `${unlockAt.length === 16 ? unlockAt + ":00" : unlockAt}+06:00` : unlockAt);
+    if (Number.isNaN(ms)) return { ok: false, error: "bad_unlock" };
+    unlockAt = new Date(ms).toISOString();
+  }
   const expiryDays = [7, 30, 90, 365].includes(Number(r.expiryDays)) ? Number(r.expiryDays) : 365;
   const creatorEmail = clean(r.creatorEmail, 120);
   if (creatorEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(creatorEmail)) return { ok: false, error: "bad_email" };
